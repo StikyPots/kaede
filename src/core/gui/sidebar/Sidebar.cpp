@@ -37,7 +37,9 @@ Sidebar::Sidebar(GladeGui* gui, Control* control): control(control) {
 }
 
 void Sidebar::initTabs(GtkWidget* sidebarContents) {
-    addTab(std::make_unique<SidebarNotesPage>(this->control));
+    auto notes = std::make_unique<SidebarNotesPage>(this->control);
+    this->notesPage = notes.get();
+    addTab(std::move(notes));
     addTab(std::make_unique<SidebarIndexPage>(this->control));
     addTab(std::make_unique<SidebarPreviewPages>(this->control));
     addTab(std::make_unique<SidebarPreviewLayers>(this->control, false));
@@ -116,14 +118,22 @@ void Sidebar::setSelectedTab(size_t tab) {
     }
 }
 
+void Sidebar::setNotesOnly(bool only) {
+    notesOnly = only;
+    updateVisibleTabs();
+}
+
+void Sidebar::selectNote() { notesPage->selectCurrent(); }
+
 void Sidebar::updateVisibleTabs() {
     size_t i = 0;
     size_t selected = npos;
 
     for (auto&& p: this->tabs) {
-        gtk_widget_set_visible(GTK_WIDGET(p->tabButton), p->hasData());
+        const bool available = p->hasData() && (!notesOnly || p.get() == notesPage);
+        gtk_widget_set_visible(GTK_WIDGET(p->tabButton), available);
 
-        if (p->hasData() && selected == npos) {
+        if (available && selected == npos) {
             selected = i;
         }
 

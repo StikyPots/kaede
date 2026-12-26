@@ -37,14 +37,14 @@ public:
 
     /// Reads the folder again. Open folders stay open.
     void refresh();
-    /// Asks for a name, then creates the note
-    void askNewNote();
+    /// Shows which note is open
+    void selectCurrent();
 
 private:
+    class Workspace* workspace() const;
     void fill(const std::vector<NotesFolder::Entry>& entries, GtkTreeIter* parent);
     void watch(const fs::path& folder);
     void refreshSoon();
-    void selectCurrent();
     void chooseFolder();
     void showMenu(double x, double y);
     void askName(const char* title, const std::string& initial, const char* button,

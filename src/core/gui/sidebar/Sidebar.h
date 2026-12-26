@@ -93,6 +93,16 @@ private:
      */
     void updateVisibleTabs();
 
+public:
+    /// Pages and layers are about the drawing: a typed note has none
+    void setNotesOnly(bool only);
+    /// Shows which note is open
+    void selectNote();
+
+private:
+    bool notesOnly = false;
+    class SidebarNotesPage* notesPage = nullptr;
+
 
 private:
     Control* control = nullptr;

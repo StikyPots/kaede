@@ -29,7 +29,7 @@
 #include "ToolbarDefinitions.h"  // for TOOLBAR_DEFINITIONS_LEN
 
 class Control;
-class QuickSwitcher;
+class Workspace;
 class Layout;
 class SpinPageAdapter;
 class ScrollHandling;
@@ -107,6 +107,9 @@ public:
     void updateToolbarMenu();
     void updateColorscheme();
 
+    /// The open notes
+    Workspace* getWorkspace() const { return workspace.get(); }
+
     /// How much of the top of the pages the floating tools cover, in pixels
     int getFloatingToolsHeight() const;
 
@@ -136,12 +139,11 @@ public:
 private:
     void initXournalWidget();
     void initHeaderBar();
-    void initQuickSwitcher(GtkOverlay* overlay);
 
     GtkWidget* headerName = nullptr;
     GtkWidget* headerFolder = nullptr;
     GtkWidget* headerMenu = nullptr;
-    std::unique_ptr<QuickSwitcher> quickSwitcher;
+    std::unique_ptr<Workspace> workspace;
 
     void createToolbar();
 

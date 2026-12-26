@@ -30,7 +30,8 @@
 #include "control/xojfile/LoadHandler.h"     // for LoadHandler
 #include "control/xojfile/SaveHandler.h"     // for SaveHandler
 #include "gui/GladeSearchpath.h"             // for GladeSearchpath
-#include "gui/MainWindow.h"                  // for MainWindow
+#include "gui/MainWindow.h"
+#include "gui/notes/Workspace.h"                  // for MainWindow
 #include "gui/XournalView.h"                 // for XournalView
 #include "model/Document.h"                  // for Document
 #include "undo/EmergencySaveRestore.h"       // for EmergencySaveRestore
@@ -460,6 +461,7 @@ void on_activate(GApplication* application, XMPtr app_data) {
             }
         }
         openFirstFile(app_data, std::move(p));
+        app_data->win->getWorkspace()->restore();
     }
 }
 
@@ -486,7 +488,8 @@ void on_open_files(GApplication* application, gpointer f, gint numFiles, gchar* 
 
     if (ensureWindow(application, app_data)) {
         // The app was just opened
-        openFirstFile(app_data, std::move(p));
+        openFirstFile(app_data, NotesFolder::isText(p) ? fs::path() : p);
+        app_data->win->getWorkspace()->restore(p);
     } else {
         tryOpeningFile(app_data, std::move(p));
     }

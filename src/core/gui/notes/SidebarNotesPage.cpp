@@ -12,6 +12,8 @@
 #include "util/gtk4_helper.h"
 #include "util/i18n.h"
 
+#include "Workspace.h"
+
 namespace {
 enum { COL_ICON, COL_NAME, COL_PATH, COL_FOLDER, N_COLS };
 constexpr size_t MAX_WATCHED = 200;
@@ -71,8 +73,18 @@ SidebarNotesPage::SidebarNotesPage(Control* control):
     g_signal_connect_swapped(folderNew, "clicked",
                              G_CALLBACK(+[](SidebarNotesPage* s) { s->newFolder(s->targetFolder()); }), this);
     gtk_box_pack_start(GTK_BOX(bar), folderNew, false, false, 0);
-    newButton = iconButton(iconNameHelper.iconName("note-new").c_str(), _("New note"));
-    g_signal_connect_swapped(newButton, "clicked", G_CALLBACK(+[](SidebarNotesPage* s) { s->askNewNote(); }), this);
+    GtkWidget* drawing = iconButton(iconNameHelper.iconName("notes-note").c_str(), _("New handwritten note"));
+    g_signal_connect_swapped(drawing, "clicked", G_CALLBACK(+[](SidebarNotesPage* s) {
+                                 const auto target = s->targetFolder();
+                                 s->askName(_("New handwritten note"), "", _("Create"), [s, target](const std::string& n) {
+                                     s->workspace()->newDrawing(NotesFolder::freePath(target, n));
+                                 });
+                             }),
+                             this);
+    gtk_box_pack_start(GTK_BOX(bar), drawing, false, false, 0);
+    newButton = iconButton(iconNameHelper.iconName("note-new").c_str(), _("New note (Ctrl+N)"));
+    g_signal_connect_swapped(newButton, "clicked",
+                             G_CALLBACK(+[](SidebarNotesPage* s) { s->workspace()->newText(s->targetFolder()); }), this);
     gtk_box_pack_start(GTK_BOX(bar), newButton, false, false, 0);
     gtk_box_pack_start(GTK_BOX(box.get()), bar, false, false, 0);
 
@@ -104,7 +116,9 @@ SidebarNotesPage::SidebarNotesPage(Control* control):
                          const auto path = self->pathAt(row, &isFolder);
                          if (!isFolder) {
                              if (!path.empty()) {
-                                 self->control->openNote(path);
+                                 GdkModifierType mods{};
+                                 gtk_get_current_event_state(&mods);
+                                 self->workspace()->open(path, mods & GDK_CONTROL_MASK);
                              }
                          } else if (gtk_tree_view_row_expanded(view, row)) {
                              gtk_tree_view_collapse_row(view, row);
@@ -132,7 +146,7 @@ SidebarNotesPage::SidebarNotesPage(Control* control):
                          static_cast<SidebarNotesPage*>(d)->showMenu(x, y);
                      }),
                      this);
-    g_object_weak_ref(G_OBJECT(tree), +[](gpointer g, GObject*) { g_object_unref(g); }, press);
+    g_object_set_data_full(G_OBJECT(tree), "press", press, g_object_unref);
 
     GtkWidget* scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -162,6 +176,8 @@ SidebarNotesPage::~SidebarNotesPage() {
     }
 }
 
+Workspace* SidebarNotesPage::workspace() const { return control->getWindow()->getWorkspace(); }
+
 void SidebarNotesPage::enableSidebar() {}
 void SidebarNotesPage::disableSidebar() {}
 void SidebarNotesPage::layout() {}
@@ -190,10 +206,14 @@ void SidebarNotesPage::watch(const fs::path& path) {
     }
     g_signal_connect(monitor, "changed",
                      G_CALLBACK(+[](GFileMonitor*, GFile*, GFile*, GFileMonitorEvent e, gpointer d) {
+                         auto* self = static_cast<SidebarNotesPage*>(d);
+                         if (e == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT) {
+                             self->workspace()->filesChanged();
+                         }
                          // Only what adds, removes or renames a file: saving a note changes nothing here
                          if (e != G_FILE_MONITOR_EVENT_CHANGED && e != G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT &&
                              e != G_FILE_MONITOR_EVENT_ATTRIBUTE_CHANGED) {
-                             static_cast<SidebarNotesPage*>(d)->refreshSoon();
+                             self->refreshSoon();
                          }
                      }),
                      this);
@@ -210,6 +230,7 @@ void SidebarNotesPage::refreshSoon() {
                 auto* self = static_cast<SidebarNotesPage*>(d);
                 self->refreshTimer = 0;
                 self->refresh();
+                self->workspace()->filesChanged();
                 return G_SOURCE_REMOVE;
             },
             this);
@@ -218,11 +239,12 @@ void SidebarNotesPage::refreshSoon() {
 void SidebarNotesPage::fill(const std::vector<NotesFolder::Entry>& entries, GtkTreeIter* parent) {
     const auto folderIcon = iconNameHelper.iconName("notes-folder");
     const auto noteIcon = iconNameHelper.iconName("notes-note");
+    const auto textIcon = iconNameHelper.iconName("notes-text");
     const auto pdfIcon = iconNameHelper.iconName("notes-pdf");
     for (const auto& e: entries) {
         GtkTreeIter it;
         gtk_tree_store_append(store, &it, parent);
-        const auto& icon = e.isFolder ? folderIcon : NotesFolder::isNote(e.path) ? noteIcon : pdfIcon;
+        const auto& icon = e.isFolder ? folderIcon : NotesFolder::isNote(e.path) ? noteIcon : NotesFolder::isText(e.path) ? textIcon : pdfIcon;
         gtk_tree_store_set(store, &it, COL_ICON, icon.c_str(), COL_NAME, e.name.c_str(), COL_PATH, u8(e.path).c_str(),
                            COL_FOLDER, e.isFolder, -1);
         if (e.isFolder) {
@@ -287,7 +309,7 @@ fs::path SidebarNotesPage::pathAt(GtkTreePath* row, bool* isFolder) {
 }
 
 void SidebarNotesPage::selectCurrent() {
-    const auto path = control->getCurrentFile();
+    const auto path = workspace()->current();
     auto* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(tree));
     gtk_tree_selection_unselect_all(selection);
     if (path.empty()) {
@@ -368,12 +390,6 @@ void SidebarNotesPage::askName(const char* title, const std::string& initial, co
     gtk_widget_grab_focus(entry);
 }
 
-void SidebarNotesPage::askNewNote() {
-    askName(_("New note"), "", _("Create"), [this, target = targetFolder()](const std::string& name) {
-        control->newNote(NotesFolder::freePath(target, name));
-    });
-}
-
 void SidebarNotesPage::newFolder(const fs::path& parent) {
     askName(_("New folder"), "", _("Create"), [this, parent](const std::string& name) {
         const auto clean = NotesFolder::cleanName(name);
@@ -427,7 +443,7 @@ void SidebarNotesPage::rename(const fs::path& path) {
             XojMsgBox::showErrorToUser(control->getGtkWindow(), _("Another note already has this name."));
             return;
         }
-        control->renameNote(path, target);
+        workspace()->rename(path, target);
         refresh();
     });
 }
@@ -438,6 +454,8 @@ void SidebarNotesPage::moveToTrash(const fs::path& path) {
     if (!g_file_trash(file.get(), nullptr, &error)) {
         XojMsgBox::showErrorToUser(control->getGtkWindow(), error->message);
         g_error_free(error);
+    } else {
+        workspace()->forget(path);
     }
     refresh();
 }
@@ -457,20 +475,22 @@ void SidebarNotesPage::showMenu(double x, double y) {
     GtkWidget* menu = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_set_border_width(GTK_CONTAINER(menu), 6);
     gtk_container_add(GTK_CONTAINER(popover), menu);
-    menuItem(menu, _("New note here"), [this, parent]() {
-        askName(_("New note"), "", _("Create"), [this, parent](const std::string& name) {
-            control->newNote(NotesFolder::freePath(parent, name));
+    menuItem(menu, _("New note here"), [this, parent]() { workspace()->newText(parent); });
+    menuItem(menu, _("New handwritten note here"), [this, parent]() {
+        askName(_("New handwritten note"), "", _("Create"), [this, parent](const std::string& name) {
+            workspace()->newDrawing(NotesFolder::freePath(parent, name));
         });
     });
     menuItem(menu, _("New folder"), [this, parent]() { newFolder(parent); });
     if (!isRoot && !isFolder) {
+        menuItem(menu, _("Open in a new tab"), [this, path]() { workspace()->open(path, true); });
         gtk_container_add(GTK_CONTAINER(menu), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
         // Notes point at their PDF by name: renaming one would break them
-        if (NotesFolder::isNote(path)) {
+        if (NotesFolder::isNote(path) || NotesFolder::isText(path)) {
             menuItem(menu, _("Rename"), [this, path]() { rename(path); });
         }
         GtkWidget* trash = menuItem(menu, _("Move to trash"), [this, path]() { moveToTrash(path); });
-        gtk_widget_set_sensitive(trash, control->getCurrentFile() != path);
+        gtk_widget_set_sensitive(trash, workspace()->current() != path);
     }
     gtk_container_add(GTK_CONTAINER(menu), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     menuItem(menu, _("Show in file manager"), [this, parent]() {

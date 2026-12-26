@@ -93,7 +93,12 @@ public:
     void newFile(fs::path filepath = {});
 
     /// Opens a note of the notes folder. The current note is saved first, without asking, if it already has a file.
-    void openNote(fs::path filepath);
+    /// @param alreadyOpen called instead if it is the drawing we have
+    void openDrawing(fs::path filepath, std::function<void()> alreadyOpen);
+    /// Saves the drawing if it has a file, asks what to do with it if it does not, then calls back
+    void saveBeforeLeaving(std::function<void()> next);
+    /// Calls back once no save is running: until then the actions are off and the window takes no keys
+    void whenReady(std::function<void()> next);
     /// Creates a note and its file at once
     void newNote(fs::path filepath);
     /// Renames a note, which may be the current one

@@ -34,12 +34,27 @@ public:
     std::vector<Entry> listFlat() const;
 
     /// "Untitled", "Untitled 2"… : a path in `folder` that no file uses. Never overwrites anything.
-    static fs::path freePath(const fs::path& folder, std::string name);
+    static fs::path freePath(const fs::path& folder, std::string name, const char* extension = ".xopp");
     /// Removes what cannot be in a file name
     static std::string cleanName(const std::string& name);
+    /// Handwritten: .xopp or .xoj
     static bool isNote(const fs::path& path);
+    /// Typed: .md
+    static bool isText(const fs::path& path);
     /// Notes with an attached PDF or images keep them in "<file name>.<something>" next to them
     static bool hasAttachments(const fs::path& path);
+
+    /// The file a [[link]] points at, or an empty path. Without an extension: a note first, then the closest name.
+    /// `anyFile` also finds pictures and other files, by name.
+    fs::path resolve(const std::string& link, bool anyFile = false) const;
+
+    /// Every typed note, for searches
+    std::vector<Entry> listTexts() const;
+
+    /// What a file holds, if it is UTF-8 text of a reasonable size
+    static bool readText(const fs::path& path, std::string& text);
+    /// Writes to another file first, then swaps: a crash never leaves half a note
+    static bool writeText(const fs::path& path, const std::string& text, std::string& error);
 
 private:
     Settings* settings;

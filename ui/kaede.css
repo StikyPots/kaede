@@ -88,6 +88,29 @@ window.darkMode #floatingToolbox > box, window.darkMode #pdfFloatingToolGrid {
 .notesEmpty { color: @k_dim; padding: 20px; }
 #sidebar scrolledwindow, #sidebar viewport, #sidebar treeview { background-color: @k_panel; }
 
+/* ---- tabs */
+#tabBar { background: @k_window; padding: 0 8px 6px 8px; }
+.tab { border-radius: 10px; background: transparent; }
+.tab:hover { background: @k_panel; }
+.tab.active { background: @k_raised; }
+.tab button { background: transparent; border: none; box-shadow: none; padding: 5px 4px 5px 10px; color: @k_dim; }
+.tab.active button { color: @k_text; }
+.tab button:last-child { padding: 5px 8px 5px 2px; opacity: 0.55; }
+.tab button:last-child:hover { opacity: 1; }
+
+/* ---- typed notes */
+#textNote, #noteText, #noteText text { background-color: @k_window; color: @k_text; }
+#noteText { font-size: 11.5pt; caret-color: @k_accent; }
+#noteText text selection { background-color: alpha(@k_accent, 0.35); color: @k_text; }
+#noteTitle, #noteTitle:focus {
+  background: transparent; border: none; box-shadow: none; font-size: 21pt; font-weight: 700; padding: 26px 0 6px 0;
+}
+#findBar { background: @k_panel; padding: 8px 12px; }
+#findBar button { padding: 4px 10px; background: @k_raised; border: 1px solid @k_border; box-shadow: none; color: @k_text; }
+#completion list { background: transparent; }
+#completion row { border-radius: 8px; padding: 6px 10px; }
+#completion row:selected { background: alpha(@k_accent, 0.26); color: @k_text; }
+
 /* ---- quick switcher */
 #quickSwitcherBackdrop { background: alpha(black, 0.35); }
 #quickSwitcher {

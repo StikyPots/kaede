@@ -1,6 +1,7 @@
 #include "QuickSwitcher.h"
 
 #include <algorithm>
+#include <map>
 
 #include "control/Control.h"
 #include "gui/MainWindow.h"
@@ -8,6 +9,9 @@
 #include "util/StringUtils.h"
 #include "util/i18n.h"
 #include "util/raii/GObjectSPtr.h"
+
+#include "Markdown.h"
+#include "Workspace.h"
 
 namespace {
 constexpr size_t MAX_SHOWN = 40;
@@ -59,8 +63,8 @@ int QuickSwitcher::score(const std::string& query, const std::string& text) {
     return total * 100 - static_cast<int>(std::min<size_t>(t.size(), 99));
 }
 
-QuickSwitcher::QuickSwitcher(MainWindow* win, GtkOverlay* overlay):
-        win(win), folder(win->getControl()->getSettings()) {
+QuickSwitcher::QuickSwitcher(MainWindow* win, Workspace* workspace, GtkOverlay* overlay):
+        win(win), workspace(workspace) {
     backdrop = gtk_event_box_new();
     gtk_widget_set_name(backdrop, "quickSwitcherBackdrop");
 
@@ -72,7 +76,6 @@ QuickSwitcher::QuickSwitcher(MainWindow* win, GtkOverlay* overlay):
     gtk_widget_set_size_request(box, 520, -1);
 
     entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Open a note, or run a command…"));
     list = gtk_list_box_new();
     gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(list), true);
     scroll = gtk_scrolled_window_new(nullptr, nullptr);
@@ -102,7 +105,7 @@ QuickSwitcher::QuickSwitcher(MainWindow* win, GtkOverlay* overlay):
                      this);
     g_signal_connect_swapped(entry, "changed", G_CALLBACK(+[](QuickSwitcher* s) { s->update(); }), this);
     g_signal_connect(list, "row-activated", G_CALLBACK(+[](GtkListBox*, GtkListBoxRow* row, gpointer d) {
-                         static_cast<QuickSwitcher*>(d)->run(static_cast<size_t>(gtk_list_box_row_get_index(row)));
+                         static_cast<QuickSwitcher*>(d)->run(static_cast<size_t>(gtk_list_box_row_get_index(row)), false);
                      }),
                      this);
     g_signal_connect(entry, "key-press-event", G_CALLBACK(+[](GtkWidget*, GdkEventKey* e, gpointer d) -> gboolean {
@@ -120,7 +123,7 @@ QuickSwitcher::QuickSwitcher(MainWindow* win, GtkOverlay* overlay):
                              case GDK_KEY_Return:
                              case GDK_KEY_KP_Enter:
                                  if (auto* row = gtk_list_box_get_selected_row(GTK_LIST_BOX(self->list))) {
-                                     self->run(static_cast<size_t>(gtk_list_box_row_get_index(row)));
+                                     self->run(static_cast<size_t>(gtk_list_box_row_get_index(row)), e->state & GDK_CONTROL_MASK);
                                  }
                                  return true;
                              default:
@@ -130,28 +133,126 @@ QuickSwitcher::QuickSwitcher(MainWindow* win, GtkOverlay* overlay):
                      this);
 }
 
-void QuickSwitcher::toggle() { gtk_widget_get_visible(backdrop) ? hide() : show(); }
+bool QuickSwitcher::isVisible() const { return gtk_widget_get_visible(backdrop); }
+
+void QuickSwitcher::toggle(Mode newMode, bool newTab) {
+    const bool same = isVisible() && mode == newMode;
+    mode = newMode;
+    inNewTab = newTab;
+    same ? hide() : show();
+}
 
 void QuickSwitcher::show() {
     all.clear();
-    const auto root = folder.getPath();
-    const auto current = win->getControl()->getCurrentFile();
-    for (auto& e: folder.listFlat()) {
-        if (e.path != current) {
-            auto where = e.path.parent_path().lexically_relative(root);
-            all.push_back({Item::NOTE, e.name, where == "." ? "" : u8(where), e.path, "", {}, 0});
+    texts.clear();
+    auto& folder = workspace->getFolder();
+    const char* hint = "";
+    switch (mode) {
+        case NOTES: {
+            hint = inNewTab ? _("Open a note in a new tab…") : _("Open or create a note…");
+            const auto root = folder.getPath();
+            const auto current = workspace->current();
+            for (auto& e: folder.listFlat()) {
+                if (e.path != current) {
+                    auto where = e.path.parent_path().lexically_relative(root);
+                    all.push_back({Item::NOTE, e.name, where == "." ? "" : u8(where), e.path, "", {}});
+                }
+            }
+            break;
         }
+        case COMMANDS:
+            hint = _("Run a command…");
+            addCommands();
+            collectCommands(win->getMenuModel(), "");
+            break;
+        case SEARCH:
+            hint = _("Search in all typed notes…");
+            for (auto& e: folder.listTexts()) {
+                std::string text;
+                if (NotesFolder::readText(e.path, text)) {
+                    texts.emplace_back(std::move(e), std::move(text));
+                }
+            }
+            break;
+        case BACKLINKS:
+            hint = _("Notes that link here");
+            collectBacklinks();
+            break;
     }
-    collectCommands(win->getMenuModel(), "");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), hint);
     gtk_entry_set_text(GTK_ENTRY(entry), "");
     update();
     gtk_widget_show(backdrop);
     gtk_widget_grab_focus(entry);
 }
 
+void QuickSwitcher::collectBacklinks() {
+    auto& folder = workspace->getFolder();
+    const auto here = workspace->current();
+    std::map<std::string, bool> known;
+    for (const auto& e: folder.listTexts()) {
+        std::string text;
+        if (e.path == here || !NotesFolder::readText(e.path, text) || text.find("[[") == std::string::npos) {
+            continue;
+        }
+        for (const auto& link: markdown::findLinks(text)) {
+            const auto [at, fresh] = known.try_emplace(link.target, false);
+            if (fresh) {
+                at->second = folder.resolve(markdown::splitTarget(link.target).file) == here;
+            }
+            if (at->second) {
+                const auto begin = text.rfind('\n', link.start) + 1;
+                const auto line = std::count(text.begin(), text.begin() + static_cast<long>(link.start), '\n');
+                all.push_back({Item::LINE, StringUtils::trim(text.substr(begin, text.find('\n', link.start) - begin)),
+                               e.name, e.path, "", {}, 0, static_cast<int>(line)});
+            }
+        }
+    }
+}
+
+void QuickSwitcher::searchTexts(const std::string& query) {
+    // Case and accents do not count, as in the names
+    const auto wanted = fold(query);
+    for (const auto& [entry, text]: texts) {
+        size_t begin = 0;
+        for (int n = 0; begin <= text.size() && shown.size() < MAX_SHOWN; ++n) {
+            const auto end = std::min(text.find('\n', begin), text.size());
+            const auto line = text.substr(begin, end - begin);
+            const auto folded = fold(line);
+            if (std::search(folded.begin(), folded.end(), wanted.begin(), wanted.end()) != folded.end()) {
+                shown.push_back({Item::LINE, StringUtils::trim(line), entry.name, entry.path, "", {}, 0, n});
+            }
+            begin = end + 1;
+        }
+    }
+}
+
+void QuickSwitcher::addCommands() {
+    const auto add = [this](const char* label, const char* keys, const char* action) {
+        if (g_action_group_get_action_enabled(G_ACTION_GROUP(win->getWindow()), action)) {
+            all.push_back({Item::COMMAND, label, keys, {}, action, {}});
+        }
+    };
+    add(_("New note"), "Ctrl+N", "k-new-text");
+    add(_("New handwritten note"), "Ctrl+Shift+N", "k-new-drawing");
+    add(_("Insert a drawing"), "", "k-insert-drawing");
+    add(_("Open a note"), "Ctrl+O", "k-open-note");
+    add(_("Search in all notes"), "Ctrl+Shift+F", "k-search-all");
+    add(_("Show the notes that link here"), "", "k-backlinks");
+    add(_("Toggle reading view"), "Ctrl+E", "k-toggle-reading");
+    add(_("Rename this note"), "F2", "k-rename");
+    add(_("New tab"), "Ctrl+T", "k-new-tab");
+    add(_("Close this tab"), "Ctrl+W", "k-close-tab");
+    add(_("Reopen the closed tab"), "Ctrl+Shift+T", "k-reopen-tab");
+    add(_("Next tab"), "Ctrl+Tab", "k-next-tab");
+    add(_("Previous tab"), "Ctrl+Shift+Tab", "k-previous-tab");
+    add(_("Go back"), "Ctrl+Alt+Left", "k-back");
+    add(_("Go forward"), "Ctrl+Alt+Right", "k-forward");
+}
+
 void QuickSwitcher::hide() {
     gtk_widget_hide(backdrop);
-    gtk_widget_grab_focus(win->getXournal()->getWidget());
+    workspace->focusContent();
 }
 
 void QuickSwitcher::collectCommands(GMenuModel* menu, const std::string& prefix) {
@@ -182,7 +283,7 @@ void QuickSwitcher::collectCommands(GMenuModel* menu, const std::string& prefix)
                 g_action_group_get_action_enabled(group, bare.c_str())) {
                 xoj::util::GVariantSPtr target(g_menu_model_get_item_attribute_value(menu, i, "target", nullptr),
                                                xoj::util::adopt);
-                all.push_back({Item::COMMAND, label, prefix, {}, bare, std::move(target), 0});
+                all.push_back({Item::COMMAND, label, prefix, {}, bare, std::move(target)});
             }
         }
         for (const char* link: {G_MENU_LINK_SUBMENU, G_MENU_LINK_SECTION}) {
@@ -199,32 +300,36 @@ void QuickSwitcher::update() {
     shown.clear();
     bool exact = false;
     for (const auto& item: all) {
-        // Without a query, only the notes: the commands would bury them
-        if (query.empty() && item.kind == Item::COMMAND) {
-            continue;
-        }
         const int s = score(query, item.label);
         if (s >= 0 || query.empty()) {
             shown.push_back(item);
-            shown.back().score = query.empty() ? 0 : s + (item.kind == Item::NOTE ? 300 : 0);
+            shown.back().score = query.empty() ? 0 : s;
         }
         exact |= item.kind == Item::NOTE && item.label == query;
+    }
+    if (mode == SEARCH && !query.empty()) {
+        searchTexts(query);
     }
     std::stable_sort(shown.begin(), shown.end(), [](const Item& a, const Item& b) { return a.score > b.score; });
     if (shown.size() > MAX_SHOWN) {
         shown.resize(MAX_SHOWN);
     }
-    if (!query.empty() && !exact && !NotesFolder::cleanName(query).empty()) {
-        shown.push_back({Item::CREATE, NotesFolder::cleanName(query), _("Create this note"), {}, "", {}, 0});
+    if (mode == NOTES && !query.empty() && !exact && !NotesFolder::cleanName(query).empty()) {
+        shown.push_back({Item::CREATE, NotesFolder::cleanName(query), _("Create this note"), {}, "", {}});
     }
 
     gtk_container_foreach(
             GTK_CONTAINER(list), +[](GtkWidget* w, gpointer) { gtk_widget_destroy(w); }, nullptr);
     for (const auto& item: shown) {
         GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-        const char* icon = item.kind == Item::NOTE   ? (NotesFolder::isNote(item.path) ? "xopp-notes-note" : "xopp-notes-pdf") :
-                           item.kind == Item::CREATE ? "xopp-note-new" :
-                                                       "xopp-command";
+        const char* icon = "xopp-command";
+        if (item.kind == Item::CREATE) {
+            icon = "xopp-note-new";
+        } else if (item.kind != Item::COMMAND) {
+            icon = NotesFolder::isNote(item.path) ? "xopp-notes-note" :
+                   NotesFolder::isText(item.path) ? "xopp-notes-text" :
+                                                    "xopp-notes-pdf";
+        }
         gtk_box_pack_start(GTK_BOX(row), gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU), false, false, 0);
         GtkWidget* label = gtk_label_new(item.label.c_str());
         gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
@@ -257,18 +362,22 @@ void QuickSwitcher::move(int delta) {
                               y + gtk_widget_get_allocated_height(GTK_WIDGET(row)));
 }
 
-void QuickSwitcher::run(size_t index) {
+void QuickSwitcher::run(size_t index, bool newTab) {
     if (index >= shown.size()) {
         return;
     }
     const Item item = shown[index];
+    newTab |= inNewTab;
     hide();
     switch (item.kind) {
         case Item::NOTE:
-            win->getControl()->openNote(item.path);
+            workspace->open(item.path, newTab);
+            break;
+        case Item::LINE:
+            workspace->openAt(item.path, item.line, newTab);
             break;
         case Item::CREATE:
-            win->getControl()->newNote(NotesFolder::freePath(folder.getPath(), item.label));
+            workspace->newText(workspace->getFolder().getPath(), item.label, newTab);
             break;
         case Item::COMMAND:
             g_action_group_activate_action(G_ACTION_GROUP(win->getWindow()), item.action.c_str(), item.target.get());

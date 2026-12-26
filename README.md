@@ -2,20 +2,41 @@
 
 Handwritten notes in a folder. A fork of [Xournal++](https://github.com/xournalpp/xournalpp) with a new interface:
 
-- your notes folder in the sidebar, with sub-folders, PDFs, rename and trash
-- `Ctrl+K` to open a note, create one, or run any command
-- the tools in a floating bar, everything else in one menu
-- a note is saved by itself when you open another one
+- your notes folder in the sidebar: handwritten notes (`.xopp`), typed notes (`.md`) and PDFs. It can be an Obsidian vault
+- typed notes shown finished while you write: headings, lists, tasks, `[[links]]`, tags, pictures
+- `![[Drawing.xopp]]` shows a handwritten note inside a typed one
+- tabs, and the tools in a floating bar
+- everything is saved by itself
 
-![Kaede](kaede/note.png)
+![A typed note](kaede/text.png)
+![A handwritten note](kaede/note.png)
+
+### Shortcuts, as in Obsidian
+
+| Keys | |
+|---|---|
+| `Ctrl+O` / `Ctrl+P` | open or create a note / run a command |
+| `Ctrl+N` / `Ctrl+Shift+N` | new typed note / new handwritten note |
+| `Ctrl+Shift+F` | search in all typed notes |
+| `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T`, `Ctrl+Tab`, `Ctrl+1`…`9` | tabs |
+| `Ctrl+Alt+Left` / `Right` | back / forward |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+K` | bold, italic, web link |
+| `Ctrl+L` | task, done or not |
+| `Ctrl+E`, `Ctrl+F`, `Ctrl+H`, `Ctrl+D`, `F2` | reading view, find, replace, delete the paragraph, rename |
+| `Alt+Enter` / `Ctrl+Enter` | follow the link under the cursor / in a new tab |
+
+Some shortcuts of Xournal++ moved to make room: open a file `Ctrl+Alt+O`, print `Ctrl+Alt+P`, text tool `Ctrl+Alt+T`,
+font `Ctrl+Alt+F`, shapes `Alt+1`…`8`.
+
+If another program changes a note while you are writing in it, both versions are kept: yours becomes "Name (conflict).md".
 
 ```bash
 ./install-kaede.sh            # install or update, for you only (Arch dependencies included)
 ./install-kaede.sh --remove   # remove it, notes and settings stay
 ```
 
-It keeps its own settings in `~/.config/kaede` and lives next to a normal Xournal++. Notes are ordinary `.xopp` files
-that both can open. Licence: GPL v2 or later, like Xournal++, whose original README follows.
+It keeps its own settings in `~/.config/kaede` and lives next to a normal Xournal++. Notes are ordinary `.xopp` and
+`.md` files that Xournal++ and Obsidian can open. Licence: GPL v2 or later, like Xournal++, whose original README follows.
 
 ---
 

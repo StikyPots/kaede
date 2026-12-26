@@ -25,7 +25,7 @@
 #include "gui/inputdevices/InputEvents.h"               // for INPUT_DEVICE_TOUC...
 #include "gui/menus/menubar/Menubar.h"                  // for Menubar
 #include "gui/menus/menubar/ToolbarSelectionSubmenu.h"  // for ToolbarSelectionSubmenu
-#include "gui/notes/QuickSwitcher.h"                    // for QuickSwitcher
+#include "gui/notes/Workspace.h"                        // for Workspace
 #include "gui/scroll/ScrollHandling.h"                  // for ScrollHandling
 #include "gui/sidebar/Sidebar.h"                        // for Sidebar
 #include "gui/toolbarMenubar/ToolMenuHandler.h"         // for ToolMenuHandler
@@ -88,7 +88,6 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     }
 
     initXournalWidget();
-    initQuickSwitcher(overlay);
 
     setSidebarVisible(control->getSettings()->isSidebarVisible());
 
@@ -123,7 +122,13 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     auto keyPropagate = +[](GtkWidget* w, GdkEvent* e, gpointer) {
         return gtk_window_propagate_key_event(GTK_WINDOW(w), (GdkEventKey*)(e));
     };
-    g_signal_connect(this->window, "key-press-event", G_CALLBACK(keyPropagate), nullptr);
+    g_signal_connect(this->window, "key-press-event", G_CALLBACK(+[](GtkWidget* w, GdkEvent* e, gpointer d) -> gboolean {
+                         // Our shortcuts first: the text fields would take some of them
+                         auto* key = reinterpret_cast<GdkEventKey*>(e);
+                         return static_cast<Workspace*>(d)->onKey(key) ||
+                                gtk_window_propagate_key_event(GTK_WINDOW(w), key);
+                     }),
+                     workspace.get());
     g_signal_connect(this->window, "key-release-event", G_CALLBACK(keyPropagate), nullptr);
 
     updateScrollbarSidebarPosition();
@@ -348,11 +353,11 @@ void MainWindow::initHeaderBar() {
     gtk_header_bar_set_decoration_layout(header, ":close");
 
     gtk_header_bar_pack_start(header, button("xopp-sidebar-show", _("Notes and pages"), "win.show-sidebar"));
-    gtk_header_bar_pack_start(header, button("xopp-edit-undo", _("Undo"), "win.undo"));
-    gtk_header_bar_pack_start(header, button("xopp-edit-redo", _("Redo"), "win.redo"));
+    gtk_header_bar_pack_start(header, button("xopp-edit-undo", _("Undo"), "win.k-undo"));
+    gtk_header_bar_pack_start(header, button("xopp-edit-redo", _("Redo"), "win.k-redo"));
 
     // The title opens the switcher, as in Obsidian
-    GtkWidget* titleButton = button("", _("Open a note, or run a command (Ctrl+K)"), "win.quick-switcher");
+    GtkWidget* titleButton = button("", _("Open a note (Ctrl+O)"), "win.k-open-note");
     gtk_container_remove(GTK_CONTAINER(titleButton), gtk_bin_get_child(GTK_BIN(titleButton)));
     gtk_widget_set_name(titleButton, "headerTitle");
     GtkWidget* titleBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -372,8 +377,8 @@ void MainWindow::initHeaderBar() {
     gtk_button_set_image(GTK_BUTTON(headerMenu), gtk_image_new_from_icon_name("xopp-menu", GTK_ICON_SIZE_BUTTON));
     gtk_widget_set_tooltip_text(headerMenu, _("Menu"));
     gtk_header_bar_pack_end(header, headerMenu);
-    gtk_header_bar_pack_end(header, button("xopp-document-save", _("Save"), "win.save"));
-    gtk_header_bar_pack_end(header, button("xopp-search", _("Find in this note"), "win.search"));
+    gtk_header_bar_pack_end(header, button("xopp-document-save", _("Save"), "win.k-save"));
+    gtk_header_bar_pack_end(header, button("xopp-search", _("Find in this note"), "win.k-find"));
 
     gtk_widget_show_all(bar);
     gtk_window_set_titlebar(GTK_WINDOW(this->window), bar);
@@ -394,20 +399,6 @@ void MainWindow::setHeaderTitle(const std::string& name, const std::string& fold
     gtk_label_set_text(GTK_LABEL(headerFolder), modified ? FS(_F("{1} · edited") % folder).c_str() : folder.c_str());
 }
 
-void MainWindow::initQuickSwitcher(GtkOverlay* overlay) {
-    quickSwitcher = std::make_unique<QuickSwitcher>(this, overlay);
-    GSimpleAction* action = g_simple_action_new("quick-switcher", nullptr);
-    g_signal_connect(action, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d) {
-                         static_cast<QuickSwitcher*>(d)->toggle();
-                     }),
-                     quickSwitcher.get());
-    g_action_map_add_action(G_ACTION_MAP(this->window), G_ACTION(action));
-    g_object_unref(action);
-    const char* accels[] = {"<Ctrl>k", nullptr};
-    gtk_application_set_accels_for_action(gtk_window_get_application(GTK_WINDOW(this->window)), "win.quick-switcher",
-                                          accels);
-}
-
 void MainWindow::initXournalWidget() {
     winXournal = gtk_scrolled_window_new();
 
@@ -419,7 +410,7 @@ void MainWindow::initXournalWidget() {
     gtk_container_add(GTK_CONTAINER(canvas), winXournal);
     gtk_overlay_add_overlay(GTK_OVERLAY(canvas), get("tbPill"));
     gtk_widget_show(canvas);
-    gtk_box_append(GTK_BOX(get("boxContents")), canvas);
+    workspace = std::make_unique<Workspace>(this, GTK_BOX(get("boxContents")), canvas, GTK_OVERLAY(get("mainOverlay")));
 
     scrollHandling = std::make_unique<ScrollHandling>(GTK_SCROLLED_WINDOW(winXournal));
 

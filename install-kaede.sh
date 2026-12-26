@@ -42,7 +42,7 @@ Exec="$PREFIX/bin/xournalpp" %f
 Icon=$ID
 StartupWMClass=$ID
 Terminal=false
-MimeType=application/x-xopp;application/x-xoj;application/pdf;
+MimeType=application/x-xopp;application/x-xoj;application/pdf;text/markdown;
 Categories=Office;GTK;
 EOF
 if command -v update-desktop-database >/dev/null; then update-desktop-database -q "$DATA/applications" || true; fi

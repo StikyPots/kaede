@@ -65,6 +65,8 @@
 #include "gui/inputdevices/HandRecognition.h"                    // for Hand...
 #include "gui/inputdevices/SetsquareInputHandler.h"              // for Sets...
 #include "gui/menus/menubar/Menubar.h"                           // for Menubar
+#include "gui/notes/NotesFolder.h"
+#include "gui/notes/Workspace.h"
 #include "gui/sidebar/Sidebar.h"                                 // for Sidebar
 #include "gui/toolbarMenubar/ToolMenuHandler.h"                  // for Tool...
 #include "gui/toolbarMenubar/model/ToolbarData.h"                // for Tool...
@@ -1543,9 +1545,9 @@ static void saveNamedNoteThen(Control* ctrl, std::function<void()> next) {
     doc->unlock_shared();
     std::error_code err;
     if (ctrl->getUndoRedoHandler()->isChanged() && !filepath.empty() && fs::exists(filepath, err)) {
-        ctrl->save([next = std::move(next)](bool saved) {
+        ctrl->save([ctrl, next = std::move(next)](bool saved) {
             if (saved) {
-                next();
+                ctrl->whenReady(next);
             }
         });
     } else {
@@ -1560,11 +1562,50 @@ fs::path Control::getCurrentFile() const {
     return path;
 }
 
-void Control::openNote(fs::path filepath) {
+void Control::openDrawing(fs::path filepath, std::function<void()> alreadyOpen) {
     if (filepath == getCurrentFile()) {
+        alreadyOpen();
         return;
     }
     saveNamedNoteThen(this, [this, filepath = std::move(filepath)]() { this->openFile(filepath); });
+}
+
+void Control::whenReady(std::function<void()> next) {
+    if (!isBlocking) {
+        next();
+        return;
+    }
+    using Data = std::pair<Control*, std::function<void()>>;
+    g_timeout_add(
+            10,
+            +[](gpointer d) -> gboolean {
+                auto* data = static_cast<Data*>(d);
+                if (data->first->isBlocking) {
+                    return G_SOURCE_CONTINUE;
+                }
+                std::unique_ptr<Data> owned(data);
+                owned->second();
+                return G_SOURCE_REMOVE;
+            },
+            new Data(this, std::move(next)));
+}
+
+void Control::saveBeforeLeaving(std::function<void()> next) {
+    this->doc->lock_shared();
+    const bool named = !this->doc->getFilepath().empty();
+    this->doc->unlock_shared();
+    if (named || !undoRedo->isChanged()) {
+        saveNamedNoteThen(this, std::move(next));
+        return;
+    }
+    this->close(
+            [ctrl = this, next = std::move(next)](bool closed) {
+                if (closed) {
+                    ctrl->replaceDocument(createNewDocument(ctrl, fs::path(), std::nullopt), -1);
+                    next();
+                }
+            },
+            true);
 }
 
 void Control::newNote(fs::path filepath) {
@@ -1649,6 +1690,10 @@ void Control::askToOpenFile() {
 }
 
 void Control::replaceDocument(std::unique_ptr<Document> doc, int scrollToPage) {
+    // From here on the window shows the drawing. First, because it gives the actions back their state.
+    if (win && win->getWorkspace()) {
+        win->getWorkspace()->drawingReplaced();
+    }
     this->closeDocument();
 
     fs::path filepath = doc->getFilepath();
@@ -1907,6 +1952,14 @@ void Control::openFileWithoutSavingTheCurrentDocument(fs::path filepath, bool at
 }
 
 void Control::openFile(fs::path filepath, std::function<void(bool)> callback, int scrollToPage, bool forceOpen) {
+    if (NotesFolder::isText(filepath)) {
+        win->getWorkspace()->open(filepath);
+        callback(true);
+        return;
+    }
+    if (!win->getWorkspace()->flush()) {
+        return;
+    }
     if (filepath.empty() || (!forceOpen && !shouldFileOpen(filepath, getGtkWindow()))) {
         return;
     }
@@ -2187,13 +2240,11 @@ void Control::updateWindowTitle() {
 
     title += " - Kaede";
 
-    gtk_window_set_title(getGtkWindow(), title.c_str());
-    if (win) {
-        const auto file = getCurrentFile();
-        win->setHeaderTitle(file.empty() ? _("New note") : std::string(char_cast(file.stem().u8string())),
-                            file.empty() ? _("Not saved yet") :
-                                           std::string(char_cast(file.parent_path().filename().u8string())),
-                            undoRedo->isChanged() && !file.empty());
+    if (win && win->getWorkspace()) {
+        if (!win->getWorkspace()->isTextOpen()) {
+            gtk_window_set_title(getGtkWindow(), title.c_str());
+        }
+        win->getWorkspace()->drawingUpdated();
     }
 }
 
@@ -2316,6 +2367,9 @@ void Control::resetSavedStatus() {
 
 void Control::quit(bool allowCancel) {
     g_message("Quitting");
+    if (!win->getWorkspace()->flush() && allowCancel) {
+        return;
+    }
     auto afterClosed = [this, allowCancel](bool closed) {
         if (!closed) {
             g_message("Closing document failed or cancelled");

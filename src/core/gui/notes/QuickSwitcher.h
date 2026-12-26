@@ -17,36 +17,53 @@
 #include "NotesFolder.h"
 
 class MainWindow;
+class Workspace;
 
 class QuickSwitcher {
 public:
-    QuickSwitcher(MainWindow* win, GtkOverlay* overlay);
+    enum Mode {
+        NOTES,      ///< open a note, or create it
+        COMMANDS,   ///< everything in the menus, and what only has a shortcut
+        SEARCH,     ///< lines of all the typed notes
+        BACKLINKS,  ///< notes that link to this one
+    };
 
-    void toggle();
+    QuickSwitcher(MainWindow* win, Workspace* workspace, GtkOverlay* overlay);
+
+    void toggle(Mode mode, bool newTab = false);
+    bool isVisible() const;
 
     /// How well `query` matches `text`: -1 if it does not, higher is better. Accents and case do not count.
     static int score(const std::string& query, const std::string& text);
 
 private:
     struct Item {
-        enum Kind { NOTE, CREATE, COMMAND } kind;
+        enum Kind { NOTE, CREATE, COMMAND, LINE } kind;
         std::string label;
         std::string detail;
         fs::path path;
         std::string action;
         xoj::util::GVariantSPtr target;
         int score = 0;
+        int line = 0;
     };
 
     void show();
+    void searchTexts(const std::string& query);
+    void collectBacklinks();
     void hide();
     void update();
-    void run(size_t index);
+    void run(size_t index, bool newTab);
     void move(int delta);
     void collectCommands(GMenuModel* menu, const std::string& prefix);
+    void addCommands();
 
     MainWindow* win;
-    NotesFolder folder;
+    Workspace* workspace;
+    Mode mode = NOTES;
+    bool inNewTab = false;
+    /// The typed notes, read once each time the search opens
+    std::vector<std::pair<NotesFolder::Entry, std::string>> texts;
     GtkWidget* backdrop;
     GtkWidget* entry;
     GtkWidget* list;

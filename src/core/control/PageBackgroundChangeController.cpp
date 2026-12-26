@@ -319,7 +319,13 @@ void PageBackgroundChangeController::insertNewPage(size_t position, bool automat
     }
 
     PageRef current = control->getCurrentPage();
-    xoj_assert(current);
+    if (!current) {
+        // Right after undoing the insertion of a page, the current page is one that no longer exists
+        if (doc->getPageCount() == 0) {
+            return;
+        }
+        current = doc->getPage(doc->getPageCount() - 1);
+    }
     double width, height;
     if (paperSizeForNewPages) {
         width = paperSizeForNewPages->width;
