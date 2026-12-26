@@ -303,7 +303,14 @@ static auto gtk_xournal_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
 
     // Draw background
     Settings* settings = xournal->view->getControl()->getSettings();
-    Util::cairo_set_source_rgbi(cr, settings->getBackgroundColor());
+    // Left as it is in the settings, the desk behind the pages follows the theme
+    GdkRGBA desk;
+    if (settings->getBackgroundColor() == Colors::xopp_gainsboro02 &&
+        gtk_style_context_lookup_color(gtk_widget_get_style_context(widget), "k_canvas", &desk)) {
+        gdk_cairo_set_source_rgba(cr, &desk);
+    } else {
+        Util::cairo_set_source_rgbi(cr, settings->getBackgroundColor());
+    }
     cairo_paint(cr);
 
     // Add a padding for the shadow of the pages

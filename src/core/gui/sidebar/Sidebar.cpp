@@ -12,6 +12,7 @@
 #include "control/Control.h"                         // for Control
 #include "control/settings/Settings.h"               // for Settings
 #include "gui/GladeGui.h"                            // for GladeGui
+#include "gui/notes/SidebarNotesPage.h"               // for SidebarNotesPage
 #include "gui/sidebar/AbstractSidebarPage.h"         // for AbstractSidebar...
 #include "gui/sidebar/indextree/SidebarIndexPage.h"  // for SidebarIndexPage
 #include "model/Document.h"                          // for Document
@@ -36,6 +37,7 @@ Sidebar::Sidebar(GladeGui* gui, Control* control): control(control) {
 }
 
 void Sidebar::initTabs(GtkWidget* sidebarContents) {
+    addTab(std::make_unique<SidebarNotesPage>(this->control));
     addTab(std::make_unique<SidebarIndexPage>(this->control));
     addTab(std::make_unique<SidebarPreviewPages>(this->control));
     addTab(std::make_unique<SidebarPreviewLayers>(this->control, false));

@@ -1534,6 +1534,86 @@ void Control::newFile(fs::path filepath) {
             true);
 }
 
+/// Saves the current note if it has changes and already has a file. Notes without a file are left to Control::close().
+static void saveNamedNoteThen(Control* ctrl, std::function<void()> next) {
+    ctrl->clearSelectionEndText();
+    Document* doc = ctrl->getDocument();
+    doc->lock_shared();
+    const auto filepath = doc->getFilepath();
+    doc->unlock_shared();
+    std::error_code err;
+    if (ctrl->getUndoRedoHandler()->isChanged() && !filepath.empty() && fs::exists(filepath, err)) {
+        ctrl->save([next = std::move(next)](bool saved) {
+            if (saved) {
+                next();
+            }
+        });
+    } else {
+        next();
+    }
+}
+
+fs::path Control::getCurrentFile() const {
+    this->doc->lock_shared();
+    auto path = this->doc->getFilepath().empty() ? this->doc->getPdfFilepath() : this->doc->getFilepath();
+    this->doc->unlock_shared();
+    return path;
+}
+
+void Control::openNote(fs::path filepath) {
+    if (filepath == getCurrentFile()) {
+        return;
+    }
+    saveNamedNoteThen(this, [this, filepath = std::move(filepath)]() { this->openFile(filepath); });
+}
+
+void Control::newNote(fs::path filepath) {
+    std::error_code err;
+    fs::create_directories(filepath.parent_path(), err);
+    if (err) {
+        XojMsgBox::showErrorToUser(getGtkWindow(), err.message());
+        return;
+    }
+    saveNamedNoteThen(this, [this, filepath = std::move(filepath)]() {
+        this->close(
+                [ctrl = this, filepath](bool closed) {
+                    if (closed) {
+                        ctrl->replaceDocument(createNewDocument(ctrl, filepath, std::nullopt), -1);
+                        ctrl->save();
+                    }
+                },
+                true);
+    });
+}
+
+void Control::renameNote(const fs::path& from, const fs::path& to) {
+    auto move = [this, from, to]() {
+        std::error_code err;
+        if (fs::exists(to, err)) {
+            return;
+        }
+        fs::rename(from, to, err);
+        if (err) {
+            XojMsgBox::showErrorToUser(getGtkWindow(), err.message());
+            return;
+        }
+        this->doc->lock();
+        const bool current = this->doc->getFilepath() == from;
+        if (current) {
+            this->doc->setFilepath(to);
+        }
+        this->doc->unlock();
+        if (current) {
+            updateWindowTitle();
+        }
+    };
+    if (from == getCurrentFile()) {
+        saveNamedNoteThen(this, move);
+    } else {
+        move();
+    }
+}
+
 /**
  * Check if this is an autosave file, return false in this case and display a user instruction
  */
@@ -2105,9 +2185,16 @@ void Control::updateWindowTitle() {
     }
     this->doc->unlock_shared();
 
-    title += " - Xournal++";
+    title += " - Kaede";
 
     gtk_window_set_title(getGtkWindow(), title.c_str());
+    if (win) {
+        const auto file = getCurrentFile();
+        win->setHeaderTitle(file.empty() ? _("New note") : std::string(char_cast(file.stem().u8string())),
+                            file.empty() ? _("Not saved yet") :
+                                           std::string(char_cast(file.parent_path().filename().u8string())),
+                            undoRedo->isChanged() && !file.empty());
+    }
 }
 
 static fs::path createExportFilePath(Document* doc, const Settings* settings) {

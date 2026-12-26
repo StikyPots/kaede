@@ -1,0 +1,12 @@
+/* Same autumn colours as the Momiji desktop */
+@define-color k_window #211613;
+@define-color k_panel #281b17;
+@define-color k_raised #33231d;
+@define-color k_hover #41291f;
+@define-color k_border #3d2a23;
+@define-color k_text #f3e7dc;
+@define-color k_dim #a89387;
+@define-color k_accent #f28c4b;
+@define-color k_on_accent #24150f;
+@define-color k_shadow rgba(0, 0, 0, 0.5);
+@define-color k_canvas #17100d;

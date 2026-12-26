@@ -29,6 +29,7 @@
 #include "ToolbarDefinitions.h"  // for TOOLBAR_DEFINITIONS_LEN
 
 class Control;
+class QuickSwitcher;
 class Layout;
 class SpinPageAdapter;
 class ScrollHandling;
@@ -106,6 +107,13 @@ public:
     void updateToolbarMenu();
     void updateColorscheme();
 
+    /// How much of the top of the pages the floating tools cover, in pixels
+    int getFloatingToolsHeight() const;
+
+    /// Name of the note and of its folder, in the header bar
+    void setHeaderTitle(const std::string& name, const std::string& folder, bool modified);
+
+
     const ToolbarWidgetArray& getToolbarWidgets() const;
     const char* getToolbarName(GtkToolbar* toolbar) const;
 
@@ -127,6 +135,13 @@ public:
 
 private:
     void initXournalWidget();
+    void initHeaderBar();
+    void initQuickSwitcher(GtkOverlay* overlay);
+
+    GtkWidget* headerName = nullptr;
+    GtkWidget* headerFolder = nullptr;
+    GtkWidget* headerMenu = nullptr;
+    std::unique_ptr<QuickSwitcher> quickSwitcher;
 
     void createToolbar();
 
@@ -178,7 +193,7 @@ private:
 
     bool maximized = false;
     bool darkMode = false;
-    bool modifiedGtkSettingsTheme = false;
+    xoj::util::GObjectSPtr<GtkCssProvider> colours;
 
     ToolbarWidgetArray toolbarWidgets;
 

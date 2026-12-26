@@ -25,6 +25,7 @@
 #include "gui/inputdevices/InputEvents.h"               // for INPUT_DEVICE_TOUC...
 #include "gui/menus/menubar/Menubar.h"                  // for Menubar
 #include "gui/menus/menubar/ToolbarSelectionSubmenu.h"  // for ToolbarSelectionSubmenu
+#include "gui/notes/QuickSwitcher.h"                    // for QuickSwitcher
 #include "gui/scroll/ScrollHandling.h"                  // for ScrollHandling
 #include "gui/sidebar/Sidebar.h"                        // for Sidebar
 #include "gui/toolbarMenubar/ToolMenuHandler.h"         // for ToolMenuHandler
@@ -75,6 +76,8 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     sidebarWidget.reset(get("sidebar"), xoj::util::ref);
 
     loadMainCSS(gladeSearchPath, "xournalpp.css");
+    loadMainCSS(gladeSearchPath, "kaede.css");
+    initHeaderBar();
 
     GtkOverlay* overlay = GTK_OVERLAY(get("mainOverlay"));
     this->pdfFloatingToolBox = std::make_unique<PdfFloatingToolbox>(this, overlay);
@@ -85,6 +88,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     }
 
     initXournalWidget();
+    initQuickSwitcher(overlay);
 
     setSidebarVisible(control->getSettings()->isSidebarVisible());
 
@@ -157,6 +161,7 @@ void MainWindow::populate(GladeSearchpath* gladeSearchPath) {
 
     toolbar->populate(gladeSearchPath);
     menubar->populate(gladeSearchPath, this);
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(headerMenu), menubar->getModel());
 
     // need to create tool buttons registered in plugins, so they can be added to toolbars
     control->registerPluginToolButtons(this->toolbar.get());
@@ -230,21 +235,34 @@ static ThemeProperties getThemeProperties(GtkWidget* w) {
     return props;
 }
 
+/// The setting newer desktops use, which GTK 3 does not read
+static bool desktopPrefersDark() {
+    auto* source = g_settings_schema_source_get_default();
+    auto* schema = source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", true) : nullptr;
+    if (!schema) {
+        return false;
+    }
+    bool dark = false;
+    if (g_settings_schema_has_key(schema, "color-scheme")) {
+        GSettings* settings = g_settings_new("org.gnome.desktop.interface");
+        gchar* value = g_settings_get_string(settings, "color-scheme");
+        dark = g_strcmp0(value, "prefer-dark") == 0;
+        g_free(value);
+        g_object_unref(settings);
+    }
+    g_settings_schema_unref(schema);
+    return dark;
+}
+
 void MainWindow::updateColorscheme() {
     g_signal_handlers_block_by_func(gtk_widget_get_settings(this->window),
                                     reinterpret_cast<gpointer>(G_CALLBACK(themeCallback)), this);
     auto variant = control->getSettings()->getThemeVariant();
-    if (variant == THEME_VARIANT_USE_SYSTEM) {
-        gtk_settings_reset_property(gtk_widget_get_settings(this->window), "gtk-application-prefer-dark-theme");
-        if (modifiedGtkSettingsTheme) {
-            // Some bug in Gtk makes an infinite loop despite us blocking the signals
-            gtk_settings_reset_property(gtk_widget_get_settings(this->window), "gtk-theme-name");
-            modifiedGtkSettingsTheme = false;
-        }
-    }
-    auto props = getThemeProperties(this->window);
+    // Kaede draws itself over GTK's own theme, so that it looks the same whatever the desktop uses. All it takes from
+    // the desktop is light or dark, read once: after that the theme name is ours.
+    static const bool systemDark = getThemeProperties(this->window).dark || desktopPrefersDark();
 
-    this->darkMode = (props.dark && variant != THEME_VARIANT_FORCE_LIGHT) || variant == THEME_VARIANT_FORCE_DARK;
+    this->darkMode = (systemDark && variant != THEME_VARIANT_FORCE_LIGHT) || variant == THEME_VARIANT_FORCE_DARK;
 
     // Set up icons
     {
@@ -287,17 +305,24 @@ void MainWindow::updateColorscheme() {
     } else {
         gtk_style_context_remove_class(context, "darkMode");
         g_object_set(gtk_widget_get_settings(this->window), "gtk-application-prefer-dark-theme", false, nullptr);
-        if (props.darkSuffix) {  // The active theme is all dark. Remove the trailing "-dark"
-            g_object_set(gtk_widget_get_settings(this->window), "gtk-theme-name", props.rootname.c_str(), nullptr);
-            modifiedGtkSettingsTheme = true;
-        }
     }
+
+    if (!g_getenv("GTK_THEME")) {
+        g_object_set(gtk_widget_get_settings(this->window), "gtk-theme-name", "Adwaita", nullptr);
+    }
+    // The colours kaede.css refers to
+    if (!colours) {
+        colours.reset(gtk_css_provider_new(), xoj::util::adopt);
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(colours.get()),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+    const auto colourFile = getGladeSearchPath()->findFile("", darkMode ? "kaede-dark.css" : "kaede-light.css");
+    gtk_css_provider_load_from_path(colours.get(), char_cast(colourFile.u8string().c_str()), nullptr);
 
     {
         gchar* name = nullptr;
         g_object_get(gtk_widget_get_settings(this->window), "gtk-theme-name", &name, nullptr);
         g_debug("Theme name: %s", name);
-        g_debug("Modified in GtkSettings: %s", modifiedGtkSettingsTheme ? "true" : "false");
         g_free(name);
         gboolean gtkdark = true;
         g_object_get(gtk_widget_get_settings(this->window), "gtk-application-prefer-dark-theme", &gtkdark, nullptr);
@@ -308,12 +333,93 @@ void MainWindow::updateColorscheme() {
                                       this);
 }
 
+void MainWindow::initHeaderBar() {
+    auto button = [](const char* icon, const char* tooltip, const char* action) {
+        GtkWidget* b = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_BUTTON);
+        gtk_widget_set_tooltip_text(b, tooltip);
+        gtk_actionable_set_action_name(GTK_ACTIONABLE(b), action);
+        return b;
+    };
+    GtkWidget* bar = gtk_header_bar_new();
+    gtk_widget_set_name(bar, "headerBar");
+    auto* header = GTK_HEADER_BAR(bar);
+    gtk_header_bar_set_show_close_button(header, true);
+    // Tiling desktops have no use for minimize and maximize, and the others have shortcuts for them
+    gtk_header_bar_set_decoration_layout(header, ":close");
+
+    gtk_header_bar_pack_start(header, button("xopp-sidebar-show", _("Notes and pages"), "win.show-sidebar"));
+    gtk_header_bar_pack_start(header, button("xopp-edit-undo", _("Undo"), "win.undo"));
+    gtk_header_bar_pack_start(header, button("xopp-edit-redo", _("Redo"), "win.redo"));
+
+    // The title opens the switcher, as in Obsidian
+    GtkWidget* titleButton = button("", _("Open a note, or run a command (Ctrl+K)"), "win.quick-switcher");
+    gtk_container_remove(GTK_CONTAINER(titleButton), gtk_bin_get_child(GTK_BIN(titleButton)));
+    gtk_widget_set_name(titleButton, "headerTitle");
+    GtkWidget* titleBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    headerName = gtk_label_new("");
+    headerFolder = gtk_label_new("");
+    gtk_style_context_add_class(gtk_widget_get_style_context(headerName), "title");
+    gtk_style_context_add_class(gtk_widget_get_style_context(headerFolder), "subtitle");
+    for (GtkWidget* l: {headerName, headerFolder}) {
+        gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(l), 40);
+        gtk_container_add(GTK_CONTAINER(titleBox), l);
+    }
+    gtk_container_add(GTK_CONTAINER(titleButton), titleBox);
+    gtk_header_bar_set_custom_title(header, titleButton);
+
+    headerMenu = gtk_menu_button_new();
+    gtk_button_set_image(GTK_BUTTON(headerMenu), gtk_image_new_from_icon_name("xopp-menu", GTK_ICON_SIZE_BUTTON));
+    gtk_widget_set_tooltip_text(headerMenu, _("Menu"));
+    gtk_header_bar_pack_end(header, headerMenu);
+    gtk_header_bar_pack_end(header, button("xopp-document-save", _("Save"), "win.save"));
+    gtk_header_bar_pack_end(header, button("xopp-search", _("Find in this note"), "win.search"));
+
+    gtk_widget_show_all(bar);
+    gtk_window_set_titlebar(GTK_WINDOW(this->window), bar);
+}
+
+int MainWindow::getFloatingToolsHeight() const {
+    for (int i = 0; i < TOOLBAR_DEFINITIONS_LEN; i++) {
+        GtkWidget* w = toolbarWidgets[static_cast<size_t>(i)].get();
+        if (std::string_view(TOOLBAR_DEFINITIONS[i].guiName) == "tbPill" && w && gtk_widget_get_mapped(w)) {
+            return gtk_widget_get_allocated_height(w) + 20;
+        }
+    }
+    return 0;
+}
+
+void MainWindow::setHeaderTitle(const std::string& name, const std::string& folder, bool modified) {
+    gtk_label_set_text(GTK_LABEL(headerName), name.c_str());
+    gtk_label_set_text(GTK_LABEL(headerFolder), modified ? FS(_F("{1} · edited") % folder).c_str() : folder.c_str());
+}
+
+void MainWindow::initQuickSwitcher(GtkOverlay* overlay) {
+    quickSwitcher = std::make_unique<QuickSwitcher>(this, overlay);
+    GSimpleAction* action = g_simple_action_new("quick-switcher", nullptr);
+    g_signal_connect(action, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer d) {
+                         static_cast<QuickSwitcher*>(d)->toggle();
+                     }),
+                     quickSwitcher.get());
+    g_action_map_add_action(G_ACTION_MAP(this->window), G_ACTION(action));
+    g_object_unref(action);
+    const char* accels[] = {"<Ctrl>k", nullptr};
+    gtk_application_set_accels_for_action(gtk_window_get_application(GTK_WINDOW(this->window)), "win.quick-switcher",
+                                          accels);
+}
+
 void MainWindow::initXournalWidget() {
     winXournal = gtk_scrolled_window_new();
 
     setGtkTouchscreenScrollingForDeviceMapping();
 
-    gtk_box_append(GTK_BOX(get("boxContents")), winXournal);
+    // The tools float above the pages
+    GtkWidget* canvas = gtk_overlay_new();
+    gtk_widget_set_vexpand(canvas, true);
+    gtk_container_add(GTK_CONTAINER(canvas), winXournal);
+    gtk_overlay_add_overlay(GTK_OVERLAY(canvas), get("tbPill"));
+    gtk_widget_show(canvas);
+    gtk_box_append(GTK_BOX(get("boxContents")), canvas);
 
     scrollHandling = std::make_unique<ScrollHandling>(GTK_SCROLLED_WINDOW(winXournal));
 

@@ -92,6 +92,15 @@ public:
     /// Asymchronously closes the current document and replaces it by a new file
     void newFile(fs::path filepath = {});
 
+    /// Opens a note of the notes folder. The current note is saved first, without asking, if it already has a file.
+    void openNote(fs::path filepath);
+    /// Creates a note and its file at once
+    void newNote(fs::path filepath);
+    /// Renames a note, which may be the current one
+    void renameNote(const fs::path& from, const fs::path& to);
+    /// The file of the current note, or its PDF. Empty if it was never saved.
+    fs::path getCurrentFile() const;
+
     /// @brief Shows an open file dialog and opens the selected file after closing the previously opened file
     void askToOpenFile();
     /**

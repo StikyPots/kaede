@@ -1,3 +1,24 @@
+# Kaede
+
+Handwritten notes in a folder. A fork of [Xournal++](https://github.com/xournalpp/xournalpp) with a new interface:
+
+- your notes folder in the sidebar, with sub-folders, PDFs, rename and trash
+- `Ctrl+K` to open a note, create one, or run any command
+- the tools in a floating bar, everything else in one menu
+- a note is saved by itself when you open another one
+
+![Kaede](kaede/note.png)
+
+```bash
+./install-kaede.sh            # install or update, for you only (Arch dependencies included)
+./install-kaede.sh --remove   # remove it, notes and settings stay
+```
+
+It keeps its own settings in `~/.config/kaede` and lives next to a normal Xournal++. Notes are ordinary `.xopp` files
+that both can open. Licence: GPL v2 or later, like Xournal++, whose original README follows.
+
+---
+
 # <img src="ui/pixmaps/com.github.xournalpp.xournalpp.svg" align="left" width="100" height="100">  <br> Xournal++
 
 

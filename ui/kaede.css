@@ -1,0 +1,102 @@
+/* The look of Kaede. The colours are in kaede-dark.css and kaede-light.css. */
+
+window, dialog, .background { background-color: @k_window; color: @k_text; }
+
+/* ---- header bar */
+headerbar, .titlebar {
+  background: @k_window; border: none; box-shadow: none;
+  min-height: 46px; padding: 0 8px; color: @k_text;
+}
+headerbar button {
+  background: transparent; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+  border-radius: 10px; min-width: 24px; min-height: 24px; padding: 6px; color: @k_text;
+}
+headerbar button:hover, headerbar button:checked { background: @k_hover; }
+headerbar button:disabled { opacity: 0.35; }
+#headerTitle { padding: 3px 22px; background: @k_panel; }
+#headerTitle:hover { background: @k_hover; }
+#headerTitle .title { font-weight: 600; }
+#headerTitle .subtitle { font-size: 0.8em; color: @k_dim; }
+
+/* ---- buttons, fields, popovers */
+button { border-radius: 10px; }
+button.suggested-action {
+  background: @k_accent; color: @k_on_accent; border: none; box-shadow: none; text-shadow: none; font-weight: 600;
+}
+entry {
+  background: @k_raised; color: @k_text; border: 1px solid @k_border; border-radius: 10px; box-shadow: none;
+  caret-color: @k_accent;
+}
+entry:focus { border-color: @k_accent; }
+entry selection, label selection { background-color: @k_accent; color: @k_on_accent; }
+popover, popover.background {
+  background: @k_raised; border: 1px solid @k_border; border-radius: 14px; box-shadow: 0 6px 18px @k_shadow;
+  color: @k_text;
+}
+popover label.title { font-weight: 600; }
+popover modelbutton { border-radius: 8px; padding: 7px 10px; min-height: 20px; }
+popover modelbutton:hover { background: @k_hover; }
+menu, .context-menu { background: @k_raised; border: 1px solid @k_border; color: @k_text; padding: 4px; }
+menu menuitem { padding: 7px 12px; }
+menu menuitem:hover { background: @k_hover; color: @k_text; }
+tooltip, tooltip.background { background: @k_raised; border-radius: 8px; }
+tooltip * { color: @k_text; }
+scale highlight { background: @k_accent; border-color: @k_accent; }
+scale trough { background: @k_hover; border: none; }
+scale slider { background: @k_text; border: none; box-shadow: none; border-radius: 99px; min-width: 14px; min-height: 14px; }
+scale trough, scale highlight { border-radius: 99px; min-width: 4px; min-height: 4px; }
+spinbutton, spinbutton entry, spinbutton button { background: @k_raised; border: none; box-shadow: none; color: @k_text; }
+spinbutton { border: 1px solid @k_border; border-radius: 10px; }
+paned > separator { background: @k_border; min-width: 1px; min-height: 1px; border: none; }
+
+/* ---- toolbars at the edges */
+toolbar, .inline-toolbar { background: @k_window; border: none; box-shadow: none; }
+#tbBottom1, #tbBottom2 { padding: 2px 8px; }
+toolbar button, popover.toolbar button { border-radius: 10px; padding: 6px; border: none; }
+toolbar button:hover, popover.toolbar button:hover { background: @k_hover; box-shadow: none; }
+toolbar button:checked, popover.toolbar button:checked {
+  background: alpha(@k_accent, 0.26); border: none; box-shadow: none;
+}
+toolbar separator { background: @k_border; margin: 8px 5px; min-width: 1px; }
+toolbar separator.spacer { background: transparent; }
+
+/* ---- the floating tools */
+#tbPill {
+  background: @k_raised; border: 1px solid @k_border; border-radius: 18px; padding: 5px 8px;
+  margin: 12px; box-shadow: 0 4px 14px @k_shadow;
+}
+#floatingToolbox > box, #pdfFloatingToolGrid,
+window.darkMode #floatingToolbox > box, window.darkMode #pdfFloatingToolGrid {
+  background: @k_raised; border-radius: 16px; box-shadow: 0 4px 14px @k_shadow;
+}
+
+/* ---- sidebar */
+#sidebar { background: @k_panel; }
+#sidebar .inline-toolbar { background: @k_panel; padding: 6px 8px; }
+#sidebar .inline-toolbar button {
+  background: transparent; border: none; box-shadow: none; border-radius: 10px; padding: 5px 8px;
+}
+#sidebar .inline-toolbar button:hover { background: @k_hover; }
+#sidebar .inline-toolbar button:checked { background: alpha(@k_accent, 0.26); }
+#notesBar { padding: 2px 8px 6px 8px; }
+#notesBar button { padding: 5px 7px; color: @k_text; }
+#notesBar button:hover { background: @k_hover; border-color: transparent; box-shadow: none; }
+#notesBar label { font-weight: 600; }
+#notesTree { background: @k_panel; color: @k_text; }
+#notesTree:hover { background: @k_hover; }
+#notesTree:selected { background: alpha(@k_accent, 0.26); color: @k_text; }
+.notesEmpty { color: @k_dim; padding: 20px; }
+#sidebar scrolledwindow, #sidebar viewport, #sidebar treeview { background-color: @k_panel; }
+
+/* ---- quick switcher */
+#quickSwitcherBackdrop { background: alpha(black, 0.35); }
+#quickSwitcher {
+  background: @k_raised; border: 1px solid @k_border; border-radius: 18px; padding: 10px;
+  box-shadow: 0 10px 40px @k_shadow;
+}
+#quickSwitcher entry { background: transparent; border: none; font-size: 1.2em; padding: 6px 10px; }
+#quickSwitcher list { background: transparent; }
+#quickSwitcher row { border-radius: 10px; padding: 9px 12px; color: @k_text; }
+#quickSwitcher row:hover { background: @k_hover; }
+#quickSwitcher row:selected { background: alpha(@k_accent, 0.26); }
+#quickSwitcher .dim-label { color: @k_dim; opacity: 1; font-size: 0.88em; }

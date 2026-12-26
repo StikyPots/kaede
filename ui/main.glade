@@ -124,6 +124,14 @@
       </object>
     </child>
   </object>
+  <object class="GtkToolbar" id="tbPill">
+    <property name="name">tbPill</property>
+    <property name="visible">True</property>
+    <property name="can-focus">False</property>
+    <property name="toolbar-style">icons</property>
+    <property name="halign">center</property>
+    <property name="valign">start</property>
+  </object>
   <object class="GtkApplicationWindow" id="mainWindow">
     <property name="name">mainWindow</property>
     <property name="can-focus">False</property>

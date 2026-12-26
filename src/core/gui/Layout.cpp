@@ -11,6 +11,7 @@
 
 #include "control/Control.h"            // for Control
 #include "control/settings/Settings.h"  // for Settings
+#include "gui/MainWindow.h"
 #include "gui/LayoutMapper.h"           // for LayoutMapper, GridPosition
 #include "gui/PageView.h"               // for XojPageView
 #include "gui/scroll/ScrollHandling.h"  // for ScrollHandling
@@ -448,10 +449,12 @@ void Layout::scrollAbs(double x, double y) {
 }
 
 void Layout::ensureRectIsVisible(int x, int y, int width, int height) {
+    // What would end up under the floating tools is not visible
+    const int under = this->view->getControl()->getWindow()->getFloatingToolsHeight();
     // We delay the update to avoid calling updateVisibility() twice
     this->delayUpdate = DelayStatus::DELAY;
     gtk_adjustment_clamp_page(scrollHandling->getHorizontal(), x - 5, x + width + 10);
-    gtk_adjustment_clamp_page(scrollHandling->getVertical(), y - 5, y + height + 10);
+    gtk_adjustment_clamp_page(scrollHandling->getVertical(), y - 5 - under, y + height + 10);
     if (delayUpdate == DelayStatus::MUST_RUN_AFTER) {
         // At least one of the two values really was changed. Update
         afterMove(this, this->view->getWidget());

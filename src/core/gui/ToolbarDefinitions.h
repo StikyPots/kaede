@@ -34,7 +34,8 @@ const static ToolbarEntryDefintion TOOLBAR_DEFINITIONS[] = {
         {"tbBottom1", "toolbarBottom1", true}, {"tbBottom2", "toolbarBottom2", true},
         {"tbFloat1", "toolbarFloat1", true},  // define this index below as TBFloatFirst
         {"tbFloat2", "toolbarFloat2", true},   {"tbFloat3", "toolbarFloat3", true},
-        {"tbFloat4", "toolbarFloat4", true}  // define this index below as TBFloatLast
+        {"tbFloat4", "toolbarFloat4", true},  // define this index below as TBFloatLast
+        {"tbPill", "toolbarPill", true}       // floats above the page
 };
 
 

@@ -37,7 +37,7 @@ using std::string;
 
 constexpr auto const* DEFAULT_FONT = "Sans";
 constexpr auto DEFAULT_FONT_SIZE = 12;
-constexpr auto DEFAULT_TOOLBAR = "Portrait";
+constexpr auto DEFAULT_TOOLBAR = "Kaede";
 
 /// Zoomstep value for Ctrl - and Zoom In and Out Button. Effect depends on dpi (REAL_PERCENTAGE_VALUE * zoom100Value)
 constexpr auto DEFAULT_ZOOM_STEP{10.};
@@ -98,13 +98,13 @@ void Settings::loadDefault() {
     this->font.setName(DEFAULT_FONT);
     this->font.setSize(DEFAULT_FONT_SIZE);
 
-    this->mainWndWidth = 800;
-    this->mainWndHeight = 600;
+    this->mainWndWidth = 1200;
+    this->mainWndHeight = 800;
 
     this->fullscreenActive = false;
 
     this->showSidebar = true;
-    this->sidebarWidth = 150;
+    this->sidebarWidth = 240;
     this->sidebarNumberingStyle = SidebarNumberingStyle::DEFAULT;
 
     this->showToolbar = true;
@@ -114,14 +114,14 @@ void Settings::loadDefault() {
 
     this->scrollbarOnLeft = false;
 
-    this->menubarVisible = true;
+    this->menubarVisible = false;
 
-    this->autoloadMostRecent = false;
+    this->autoloadMostRecent = true;
     this->autoloadPdfXoj = true;
 
     this->stylusCursorType = STYLUS_CURSOR_DOT;
     this->eraserVisibility = ERASER_VISIBILITY_ALWAYS;
-    this->iconTheme = ICON_THEME_COLOR;
+    this->iconTheme = ICON_THEME_LUCIDE;
     this->themeVariant = THEME_VARIANT_USE_SYSTEM;
     this->highlightPosition = false;
     this->cursorHighlightColor = 0x80FFFF00;  // Yellow with 50% opacity
@@ -140,9 +140,10 @@ void Settings::loadDefault() {
     this->addHorizontalSpace = false;
     this->addHorizontalSpaceAmountRight = 150;
     this->addHorizontalSpaceAmountLeft = 150;
-    this->addVerticalSpace = false;
-    this->addVerticalSpaceAmountAbove = 150;
-    this->addVerticalSpaceAmountBelow = 150;
+    // Room for the floating tools above the first page
+    this->addVerticalSpace = true;
+    this->addVerticalSpaceAmountAbove = 76;
+    this->addVerticalSpaceAmountBelow = 40;
 
     this->unlimitedScrolling = false;
 
@@ -209,7 +210,7 @@ void Settings::loadDefault() {
     this->preloadPagesAfter = 5U;
     this->eagerPageCleanup = true;
 
-    this->selectionBorderColor = Colors::red;
+    this->selectionBorderColor = Color(0xfff28c4bU);
     this->selectionMarkerColor = Colors::xopp_cornflowerblue;
     this->activeSelectionColor = Colors::lawngreen;
 

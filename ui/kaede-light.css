@@ -1,0 +1,11 @@
+@define-color k_window #f6f0ea;
+@define-color k_panel #fbf7f3;
+@define-color k_raised #ffffff;
+@define-color k_hover #f0e3d8;
+@define-color k_border #e6d9ce;
+@define-color k_text #33231c;
+@define-color k_dim #7d6a5f;
+@define-color k_accent #c8551b;
+@define-color k_on_accent #ffffff;
+@define-color k_shadow rgba(80, 45, 25, 0.22);
+@define-color k_canvas #e9dfd6;
