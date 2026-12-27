@@ -25,6 +25,7 @@
 #include "gui/inputdevices/InputEvents.h"               // for INPUT_DEVICE_TOUC...
 #include "gui/menus/menubar/Menubar.h"                  // for Menubar
 #include "gui/menus/menubar/ToolbarSelectionSubmenu.h"  // for ToolbarSelectionSubmenu
+#include "gui/notes/Formula.h"                          // for Formula
 #include "gui/notes/Workspace.h"                        // for Workspace
 #include "gui/scroll/ScrollHandling.h"                  // for ScrollHandling
 #include "gui/sidebar/Sidebar.h"                        // for Sidebar
@@ -87,6 +88,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
         this->toolbarWidgets[i].reset(get(TOOLBAR_DEFINITIONS[i].guiName), xoj::util::ref);
     }
 
+    Formula::setResources(gladeSearchPath->getFirstSearchPath() / "math");
     initXournalWidget();
 
     setSidebarVisible(control->getSettings()->isSidebarVisible());

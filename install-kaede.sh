@@ -17,7 +17,7 @@ if [ "${1:-}" = --remove ]; then
 fi
 
 if command -v pacman >/dev/null; then
-    deps=(base-devel cmake ninja gettext help2man gtk3 gtksourceview4 poppler-glib portaudio libsndfile lua libxml2 libzip librsvg qpdf)
+    deps=(base-devel cmake ninja gettext help2man gtk3 gtksourceview4 poppler-glib portaudio libsndfile lua libxml2 libzip librsvg qpdf tinyxml2)
     if [ -n "$(pacman -T "${deps[@]}" || true)" ]; then
         say "Installing what the build needs"
         sudo pacman -S --needed "${deps[@]}"

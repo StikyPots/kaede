@@ -10,6 +10,7 @@
 #include "util/StringUtils.h"
 #include "util/i18n.h"
 
+#include "Formula.h"
 #include "QuickSwitcher.h"
 
 using markdown::Kind;
@@ -149,7 +150,12 @@ MarkdownEditor::MarkdownEditor(NotesFolder* folder, Callbacks callbacks): folder
                          return false;
                      }),
                      this);
-    gtk_box_pack_start(GTK_BOX(box), title, false, false, 0);
+    // The margins that centre the text must not keep the window from getting narrower: these views let them overflow
+    // for the time it takes to compute smaller ones
+    GtkWidget* titleRow = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(titleRow), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
+    gtk_container_add(GTK_CONTAINER(titleRow), title);
+    gtk_box_pack_start(GTK_BOX(box), titleRow, false, false, 0);
 
     // ---- text
     view = gtk_source_view_new();
@@ -166,7 +172,7 @@ MarkdownEditor::MarkdownEditor(NotesFolder* folder, Callbacks callbacks): folder
     gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(view), 200);
     gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(view), true);
     scroll = gtk_scrolled_window_new(nullptr, nullptr);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
     gtk_container_add(GTK_CONTAINER(scroll), view);
     gtk_box_pack_start(GTK_BOX(box), scroll, true, true, 0);
     createTags();
@@ -455,6 +461,7 @@ void MarkdownEditor::createTags() {
     tag("found");
     // Not "invisible": GTK 3 then loses count of the bytes of a line, and stops the program when the mouse selects there
     tag("hidden", "size-points", 0.1);
+    tag("flat", "pixels-above-lines", 0, "pixels-below-lines", 0);  // the lines of a drawn formula
     updateColours();
 }
 
@@ -491,7 +498,14 @@ void MarkdownEditor::updateColours() {
 
 void MarkdownEditor::layoutMargins(int width) {
     const int side = std::max(24, (width - MAX_TEXT_WIDTH) / 2);
-    textWidth = std::max(100, width - 2 * side);
+    const int newWidth = std::max(100, width - 2 * side);
+    if (newWidth != textWidth) {
+        textWidth = newWidth;
+        // Pictures and formulas fit the text
+        pictures.clear();
+        lines.clear();
+        restyleSoon();
+    }
     if (gtk_text_view_get_left_margin(GTK_TEXT_VIEW(view)) == side) {
         return;
     }
@@ -563,6 +577,7 @@ void MarkdownEditor::restyle() {
         now.push_back(std::move(line));
         begin = std::min(end + 1, text.size());
     }
+    markFormulas(now);
     // Only what changed: the same lines at the top and at the bottom keep their looks
     size_t top = 0;
     while (top < now.size() && top < lines.size() && now[top] == lines[top]) {
@@ -580,6 +595,125 @@ void MarkdownEditor::restyle() {
     gtk_widget_queue_draw(view);
 }
 
+void MarkdownEditor::markFormulas(std::vector<Line>& now) const {
+    for (size_t first = 0; first < now.size(); ++first) {
+        State state = now[first].before;
+        if (state == State::MATH_BLOCK) {
+            continue;
+        }
+        const auto spans = markdown::parseLine(now[first].text, state);
+        size_t last = first;
+        std::string text = now[first].text;
+        bool active = now[first].active;
+        if (state == State::MATH_BLOCK) {
+            // Down to the line that closes it
+            while (++last < now.size()) {
+                text += "\n" + now[last].text;
+                active |= now[last].active;
+                if (last + 1 == now.size() ? now[last].text.find("$$") != std::string::npos :
+                                             now[last + 1].before != State::MATH_BLOCK) {
+                    break;
+                }
+            }
+            if (last == now.size()) {
+                return;  // never closed: still being written
+            }
+        } else if (spans.size() != 1 || spans[0].kind != Kind::MATH ||
+                   StringUtils::trim(text).size() != spans[0].end - spans[0].start) {
+            continue;  // a formula among words is placed in its line
+        }
+        bool display = false;
+        const auto formula = markdown::formulaOf(text, display);
+        if (!display || formula.empty() || !Formula::get(formula, textSize({}), true)) {
+            continue;
+        }
+        for (size_t n = first; n <= last; ++n) {
+            now[n].active = active;
+            now[n].inFormula = !active;
+        }
+        now[active ? last : first].formula = formula;
+        first = last;
+    }
+}
+
+double MarkdownEditor::textSize(const std::vector<Span>& spans) const {
+    auto* context = gtk_widget_get_pango_context(view);
+    const auto* font = pango_context_get_font_description(context);
+    double size = pango_font_description_get_size(font) / static_cast<double>(PANGO_SCALE);
+    if (!pango_font_description_get_size_is_absolute(font)) {
+        const double dpi = pango_cairo_context_get_resolution(context);
+        size *= (dpi > 0 ? dpi : 96) / 72;
+    }
+    static constexpr double headings[] = {1.75, 1.45, 1.25, 1.12, 1.0, 0.92};  // as in createTags()
+    for (const auto& s: spans) {
+        if (s.kind == Kind::HEADING) {
+            size *= headings[std::clamp(s.value, 1, 6) - 1];
+        }
+    }
+    return size * 1.15;  // the letters of LaTeX are small for their size
+}
+
+GtkTextTag* MarkdownEditor::roomTag(const std::string& name, const char* property, int value) {
+    GtkTextTag*& tag = tags[name + std::to_string(value)];
+    if (!tag) {
+        tag = gtk_text_buffer_create_tag(buffer, nullptr, property, value, nullptr);
+    }
+    return tag;
+}
+
+/// A formula wider than the text is drawn smaller
+static std::shared_ptr<const Formula> fitted(const std::string& tex, double size, bool display, double width) {
+    auto f = Formula::get(tex, size, display);
+    if (f && f->getWidth() > width) {
+        f = Formula::get(tex, std::max(4.0, size * width / f->getWidth() * 0.98), display);
+    }
+    return f;
+}
+
+bool MarkdownEditor::placeFormula(int n, const std::string& text, const Span& s, double size) {
+    bool display = false;
+    const auto tex = markdown::formulaOf(std::string_view(text).substr(s.start, s.end - s.start), display);
+    const auto f = tex.empty() ? nullptr : fitted(tex, size, display, textWidth);
+    if (!f) {
+        return false;
+    }
+    // The text becomes too small to see. Its first letter takes the width of the drawing, as space after it, and the
+    // dollars on both sides, moved up and down, take its height.
+    const size_t dollars = display ? 2 : 1;
+    const auto apply = [&](size_t from, size_t to, GtkTextTag* tag) {
+        auto a = lineIndex(buffer, n, from);
+        auto b = lineIndex(buffer, n, to);
+        gtk_text_buffer_apply_tag(buffer, tag, &a, &b);
+    };
+    const size_t letter = s.start + dollars;
+    const size_t next =
+            letter + static_cast<size_t>(g_utf8_next_char(text.c_str() + letter) - (text.c_str() + letter));
+    apply(s.start, s.end, tags["hidden"]);
+    apply(letter, next, roomTag("wide", "letter-spacing", static_cast<int>(std::ceil(f->getWidth() + 2) * PANGO_SCALE)));
+    apply(s.start, letter, roomTag("up", "rise", static_cast<int>(std::ceil(f->getAscent()) * PANGO_SCALE)));
+    apply(s.end - dollars, s.end, roomTag("down", "rise", -static_cast<int>(std::ceil(f->getDescent()) * PANGO_SCALE)));
+    return true;
+}
+
+void MarkdownEditor::drawFormula(cairo_t* cr, int n, const std::string& text, const Span& s, double size) {
+    bool display = false;
+    const auto tex = markdown::formulaOf(std::string_view(text).substr(s.start, s.end - s.start), display);
+    const auto f = tex.empty() ? nullptr : fitted(tex, size, display, textWidth);
+    if (!f) {
+        return;
+    }
+    auto at = lineIndex(buffer, n, s.start + (display ? 2 : 1));
+    GdkRectangle r;
+    gtk_text_view_get_iter_location(GTK_TEXT_VIEW(view), &at, &r);
+    int x = 0;
+    int y = 0;
+    gtk_text_view_buffer_to_window_coords(GTK_TEXT_VIEW(view), GTK_TEXT_WINDOW_WIDGET, r.x, r.y, &x, &y);
+    const auto c = colour(view, "k_text", "#f3e7dc");
+    // The letter is so small that its box is the line the text sits on. A box with a height is the whole line.
+    const double line = r.height <= 4 ? y + r.height : y + std::ceil(f->getAscent());
+    f->draw(cr, x + 1, line, c.red, c.green, c.blue);
+}
+
 void MarkdownEditor::restyleLine(int n, const Line& line) {
     GtkTextIter a;
     gtk_text_buffer_get_iter_at_line(buffer, &a, n);
@@ -592,6 +726,19 @@ void MarkdownEditor::restyleLine(int n, const Line& line) {
 
     State state = line.before;
     int pictureHeight = 0;
+    if (!line.formula.empty()) {
+        if (const auto f = fitted(line.formula, textSize({}), true, textWidth)) {
+            pictureHeight = static_cast<int>(std::ceil(f->getAscent() + f->getDescent())) + 24;
+        }
+    }
+    if (line.inFormula) {
+        gtk_text_buffer_apply_tag(buffer, tags["hidden"], &a, &b);
+        gtk_text_buffer_apply_tag(buffer, tags["flat"], &a, &b);
+        if (pictureHeight > 0) {
+            gtk_text_buffer_apply_tag(buffer, roomTag("room", "pixels-below-lines", pictureHeight), &a, &b);
+        }
+        return;
+    }
     bool anythingShown = false;
     const auto spans = markdown::parseLine(line.text, state);
     size_t hiddenBytes = 0;
@@ -615,6 +762,10 @@ void MarkdownEditor::restyleLine(int n, const Line& line) {
                 name = line.active ? name : "painted";
             }
         }
+        if (s.kind == Kind::MATH && !line.active && line.before != State::MATH_BLOCK &&
+            placeFormula(n, line.text, s, textSize(spans))) {
+            continue;
+        }
         auto from = lineIndex(buffer, n, s.start);
         auto to = lineIndex(buffer, n, s.end);
         if (block) {
@@ -633,12 +784,7 @@ void MarkdownEditor::restyleLine(int n, const Line& line) {
     }
     if (pictureHeight > 0) {
         // Room under the line, where draw() puts the pictures
-        const std::string name = "room" + std::to_string(pictureHeight);
-        GtkTextTag*& room = tags[name];
-        if (!room) {
-            room = gtk_text_buffer_create_tag(buffer, name.c_str(), "pixels-below-lines", pictureHeight, nullptr);
-        }
-        gtk_text_buffer_apply_tag(buffer, room, &a, &b);
+        gtk_text_buffer_apply_tag(buffer, roomTag("room", "pixels-below-lines", pictureHeight), &a, &b);
     }
 }
 
@@ -706,7 +852,22 @@ void MarkdownEditor::draw(cairo_t* cr) {
         gtk_text_view_buffer_to_window_coords(tv, GTK_TEXT_WINDOW_WIDGET, 0, y, &x0, &y0);
 
         int pictureTop = 0;
+        if (!line.formula.empty()) {
+            if (const auto f = fitted(line.formula, textSize({}), true, textWidth)) {
+                const double space = f->getAscent() + f->getDescent() + 24;
+                const double middle = line.inFormula ? y0 + space / 2 : y0 + height - space / 2;
+                const auto c = colour(view, "k_text", "#f3e7dc");
+                f->draw(cr, x0 + left + (textWidth - f->getWidth()) / 2,
+                        middle + (f->getAscent() - f->getDescent()) / 2, c.red, c.green, c.blue);
+            }
+        }
+        if (line.inFormula) {
+            continue;
+        }
         for (const auto& s: spans) {
+            if (s.kind == Kind::MATH && !line.active && line.before != State::MATH_BLOCK) {
+                drawFormula(cr, n, line.text, s, textSize(spans));
+            }
             if (s.kind == Kind::QUOTE) {
                 gdk_cairo_set_source_rgba(cr, &accent);
                 cairo_rectangle(cr, x0 + left - 12, y0, 3, height);

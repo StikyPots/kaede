@@ -67,6 +67,10 @@ private:
         std::string text;
         markdown::State before = markdown::State::TEXT;
         bool active = false;
+        /// On the first line of a "$$" block: the formula it draws in place of the block. On the last line of a block
+        /// being written: the same, drawn below it.
+        std::string formula{};
+        bool inFormula = false;  ///< hidden: the first line of the block draws for it
         bool operator==(const Line&) const = default;
     };
     struct Picture {
@@ -80,6 +84,14 @@ private:
     void restyle();
     void restyleLine(int n, const Line& line);
     void draw(cairo_t* cr);
+    /// Finds the "$$" blocks
+    void markFormulas(std::vector<Line>& now) const;
+    /// Hides a formula inside a line, and makes room for its drawing
+    bool placeFormula(int line, const std::string& text, const markdown::Span& span, double size);
+    void drawFormula(cairo_t* cr, int line, const std::string& text, const markdown::Span& span, double size);
+    /// In pixels, for the text of a line
+    double textSize(const std::vector<markdown::Span>& spans) const;
+    GtkTextTag* roomTag(const std::string& name, const char* property, int value);
     const Picture& picture(const std::string& target, int width);
     std::string getText() const;
     std::string lineText(int n) const;

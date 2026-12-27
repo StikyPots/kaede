@@ -99,7 +99,7 @@ window.darkMode #floatingToolbox > box, window.darkMode #pdfFloatingToolGrid {
 .tab button:last-child:hover { opacity: 1; }
 
 /* ---- typed notes */
-#textNote, #noteText, #noteText text { background-color: @k_window; color: @k_text; }
+#textNote, #textNote viewport, #noteText, #noteText text { background-color: @k_window; color: @k_text; }
 #noteText { font-size: 11.5pt; caret-color: @k_accent; }
 #noteText text selection { background-color: alpha(@k_accent, 0.35); color: @k_text; }
 #noteTitle, #noteTitle:focus {

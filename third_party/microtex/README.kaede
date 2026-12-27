@@ -1,0 +1,11 @@
+MicroTeX, from https://github.com/NanoMichael/MicroTeX, commit 0e3707f (2024-04-06). MIT licence, see LICENSE.
+The fonts are in ui/math, with their own licences.
+
+Left out: the drawing backends and the samples. Kaede has its own backend in src/core/gui/notes/Formula.cpp.
+
+Changed so that a badly written formula gives an error in place of stopping the program:
+- sptr throws when it is empty and used (utils/utils.h), and constructors that use one are no longer noexcept
+- objects are checked before being cast (checkedCast, TeXParser::arrayFormula)
+- lookups that read out of their table (utils/indexed_arr.h, fonts/, core/glue.cpp, atom/atom_matrix.cpp)
+- smallmatrix used a style that was already destroyed (atom/atom_matrix.cpp)
+- sizes and counts have limits (box/box_factory.cpp, atom/atom_matrix.cpp, core/)

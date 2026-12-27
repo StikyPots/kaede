@@ -371,6 +371,22 @@ std::vector<Span> parseLine(std::string_view line, State& state) {
     return out;
 }
 
+std::string formulaOf(std::string_view text, bool& display) {
+    const auto trim = [&]() {
+        const auto a = text.find_first_not_of(" \t\r\n");
+        text = a == npos ? "" : text.substr(a, text.find_last_not_of(" \t\r\n") - a + 1);
+    };
+    trim();
+    display = text.starts_with("$$");
+    const size_t n = display ? 2 : 1;
+    if (text.size() < 2 * n || !text.starts_with('$') || !text.ends_with(display ? "$$" : "$")) {
+        return {};
+    }
+    text = text.substr(n, text.size() - 2 * n);
+    trim();
+    return std::string(text);
+}
+
 Target splitTarget(std::string_view inside) {
     inside = inside.substr(0, inside.find('|'));
     const auto hash = inside.find('#');

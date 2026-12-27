@@ -4,11 +4,13 @@ Handwritten notes in a folder. A fork of [Xournal++](https://github.com/xournalp
 
 - your notes folder in the sidebar: handwritten notes (`.xopp`), typed notes (`.md`) and PDFs. It can be an Obsidian vault
 - typed notes shown finished while you write: headings, lists, tasks, `[[links]]`, tags, pictures
+- formulas: `$x^2$` in a line, `$$...$$` on their own, and chemistry with `$\ce{H2O}$`. No LaTeX needed
 - `![[Drawing.xopp]]` shows a handwritten note inside a typed one
 - tabs, and the tools in a floating bar
 - everything is saved by itself
 
 ![A typed note](kaede/text.png)
+![Formulas](kaede/formulas.png)
 ![A handwritten note](kaede/note.png)
 
 ### Shortcuts, as in Obsidian

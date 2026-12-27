@@ -59,6 +59,9 @@ struct Target {
 /// "Folder/Note#Heading|alias" in parts, without the alias
 Target splitTarget(std::string_view inside);
 
+/// The LaTeX of a formula, without its dollars. `display` is set for "$$".
+std::string formulaOf(std::string_view text, bool& display);
+
 /// Where "[[inside]]" links are in a whole text, outside code. The spans are those of `inside`.
 std::vector<Span> findLinks(std::string_view text);
 
