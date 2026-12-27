@@ -101,7 +101,8 @@ auto StylusInputHandler::handleImpl(InputEvent const& event) -> bool {
         this->actionEnterWindow(event);
     }
     if (event.type == LEAVE_EVENT) {
-        this->inputContext->getHandRecognition()->unblock();
+        // The fingers come back after the usual delay, not at once: the pen also leaves between two words, with the palm
+        // still on the screen
         this->actionLeaveWindow(event);
         this->modifier2 = false;
         this->modifier3 = false;

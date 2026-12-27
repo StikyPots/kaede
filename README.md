@@ -33,7 +33,7 @@ font `Ctrl+Alt+F`, shapes `Alt+1`…`8`.
 If another program changes a note while you are writing in it, both versions are kept: yours becomes "Name (conflict).md".
 
 ```bash
-./install-kaede.sh            # install or update, for you only (Arch dependencies included)
+./install-kaede.sh            # install or update, for you only: downloads the build GitHub made, or builds it here
 ./install-kaede.sh --remove   # remove it, notes and settings stay
 ```
 

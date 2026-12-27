@@ -1,0 +1,46 @@
+name: Kaede for Arch Linux
+
+# Builds each version once, so that install-kaede.sh only has to download it
+
+on:
+  push:
+    branches: ["kaede"]
+  workflow_dispatch:
+
+concurrency:
+  group: kaede-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git github-cli cmake ninja gettext help2man gtk3 gtksourceview4 \
+            poppler-glib portaudio libsndfile lua libxml2 libzip librsvg qpdf tinyxml2
+      - uses: actions/checkout@v6
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/kaede-out/kaede"
+          cmake --build build
+          cmake --install build --strip
+          ./kaede-out/kaede/bin/xournalpp --version
+          tar -czf "kaede-$GITHUB_SHA.tar.gz" -C kaede-out kaede
+      - name: Publish
+        run: |
+          gh release view kaede-builds >/dev/null 2>&1 || gh release create kaede-builds --prerelease \
+            --target "$GITHUB_SHA" --title "Ready-made builds" --notes "For install-kaede.sh. Arch Linux, x86_64."
+          gh release upload kaede-builds "kaede-$GITHUB_SHA.tar.gz" --clobber
+          # Keep the last five
+          gh release view kaede-builds --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[5:] | .[].name' |
+            while read -r old; do gh release delete-asset kaede-builds "$old" --yes; done

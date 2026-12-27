@@ -9,6 +9,7 @@
 #include "util/StringUtils.h"
 #include "util/i18n.h"
 #include "util/raii/GObjectSPtr.h"
+#include "view/overlays/StrokeToolView.h"
 
 #include "Markdown.h"
 #include "Workspace.h"
@@ -246,6 +247,7 @@ void QuickSwitcher::addCommands() {
     add(_("Reopen the closed tab"), "Ctrl+Shift+T", "k-reopen-tab");
     add(_("Next tab"), "Ctrl+Tab", "k-next-tab");
     add(_("Previous tab"), "Ctrl+Shift+Tab", "k-previous-tab");
+    add(_("Ink ahead of the pen"), xoj::view::StrokeToolView::predictionEnabled ? _("on") : _("off"), "k-ink-ahead");
     add(_("Go back"), "Ctrl+Alt+Left", "k-back");
     add(_("Go forward"), "Ctrl+Alt+Right", "k-forward");
 }

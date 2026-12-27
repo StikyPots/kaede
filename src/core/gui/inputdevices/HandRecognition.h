@@ -37,7 +37,7 @@ public:
     /**
      * An event from a device occurred
      */
-    void event(InputDeviceClass device);
+    void event(const InputEvent& event);
 
     /**
      * Unblock the touchscreen immediately
@@ -79,6 +79,11 @@ private:
     bool touchState = true;
 
     /**
+     * The pen touches the screen: fingers stay off however long it rests there
+     */
+    bool penDown = false;
+
+    /**
      * When the pen last was seen
      */
     gint64 lastPenAction = -1;
@@ -86,7 +91,7 @@ private:
     /**
      * Timeout in ms
      */
-    int disableTimeout = 500;
+    int disableTimeout = 800;
 
     xoj::util::GSourceURef timer;
 

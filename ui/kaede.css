@@ -123,3 +123,9 @@ window.darkMode #floatingToolbox > box, window.darkMode #pdfFloatingToolGrid {
 #quickSwitcher row:hover { background: @k_hover; }
 #quickSwitcher row:selected { background: alpha(@k_accent, 0.26); }
 #quickSwitcher .dim-label { color: @k_dim; opacity: 1; font-size: 0.88em; }
+
+/* ---- scrollbars: always there beside the pages, so thin */
+scrollbar { background: @k_canvas; border: none; }
+scrollbar slider { min-width: 5px; min-height: 5px; margin: 2px; border: none; border-radius: 99px; background: alpha(@k_dim, 0.45); }
+scrollbar slider:hover, scrollbar slider:active { background: @k_accent; }
+scrolledwindow junction { background: @k_canvas; border: none; }

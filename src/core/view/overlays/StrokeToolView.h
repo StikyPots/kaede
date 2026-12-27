@@ -17,6 +17,8 @@
 #include "util/DispatchPool.h"
 #include "view/Mask.h"
 
+#include <glib.h>
+
 #include "BaseStrokeToolView.h"
 
 class StrokeHandler;
@@ -76,11 +78,34 @@ protected:
      */
     std::vector<Point> flushBuffer() const;
 
+    /**
+     * Ink ahead of the pen. What is drawn shows on the screen one or two frames later, and by then the pen has moved:
+     * the stroke is drawn a little further, the way the pen is going. It is only on the screen, never in the stroke.
+     */
+    void predict(const Point& p);
+    void drawPrediction(cairo_t* cr) const;
+    /// @return what has to be drawn again without it
+    Range forgetPrediction();
+
     // Nothing in the base class
     virtual void drawFilling(cairo_t*, const std::vector<Point>&) const {}
 
 protected:
     const StrokeHandler* strokeHandler;
+
+public:
+    /// Off with "Ink ahead of the pen" in the commands
+    static inline bool predictionEnabled = true;
+
+private:
+    struct Sample {
+        double x;
+        double y;
+        gint64 time;
+    };
+    std::vector<Sample> samples;  ///< the last moves of the pen
+    std::vector<Point> prediction;
+    guint predictionTimeout = 0;
 
 protected:
     bool singleDot = true;

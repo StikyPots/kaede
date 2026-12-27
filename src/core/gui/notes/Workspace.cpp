@@ -20,6 +20,7 @@
 #include "util/XojMsgBox.h"
 #include "util/i18n.h"
 #include "view/DocumentView.h"
+#include "view/overlays/StrokeToolView.h"
 
 #include "QuickSwitcher.h"
 
@@ -688,6 +689,14 @@ void Workspace::addActions() {
     add("k-next-tab", [this]() { selectTab(tabs.empty() ? 0 : (active + 1) % tabs.size()); });
     add("k-previous-tab",
         [this]() { selectTab(tabs.empty() ? 0 : (std::min(active, tabs.size()) + tabs.size() - 1) % tabs.size()); });
+    auto& ink = win->getControl()->getSettings()->getCustomElement("ink");
+    ink.getBool("ahead", xoj::view::StrokeToolView::predictionEnabled);
+    add("k-ink-ahead", [this]() {
+        bool& on = xoj::view::StrokeToolView::predictionEnabled;
+        on = !on;
+        win->getControl()->getSettings()->getCustomElement("ink").setBool("ahead", on);
+        win->getControl()->getSettings()->customSettingsChanged();
+    });
     add("k-back", [this]() { go(-1); });
     add("k-forward", [this]() { go(1); });
 }

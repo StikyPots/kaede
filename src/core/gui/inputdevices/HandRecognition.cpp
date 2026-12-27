@@ -1,8 +1,12 @@
 #include "HandRecognition.h"
 
+#include <algorithm>  // for max
 #include <cstring>  // for strcmp
 #include <string>   // for all...
 
+#include "control/Control.h"                                      // for Control
+#include "gui/MainWindow.h"                                       // for MainWindow
+#include "gui/XournalView.h"                                      // for XournalView
 #include "control/settings/Settings.h"                            // for SEl...
 #include "gtk/gtk.h"                                              // for Gtk...
 #include "gui/inputdevices/InputEvents.h"                         // for INP...
@@ -45,6 +49,17 @@ HandRecognition::~HandRecognition() {
 void HandRecognition::reload() {
     SElement& touch = settings->getCustomElement("touch");
 
+    // In Kaede the pen writes and the fingers move the page, unless said otherwise afterwards in the settings. Once for
+    // all: Xournal++ has it the other way, and may have saved it so.
+    bool chosen = false;
+    if (!touch.getBool("penFirst", chosen)) {
+        touch.setBool("penFirst", true);
+        touch.setBool("disableTouch", true);
+        touch.setInt("timeout", 800);
+        settings->customSettingsChanged();
+        settings->setTouchDrawingEnabled(false);
+    }
+
     enabled = false;
     touch.getBool("disableTouch", enabled);
 
@@ -54,7 +69,7 @@ void HandRecognition::reload() {
         return;
     }
 
-    disableTimeout = 1000;
+    disableTimeout = 800;
     touch.getInt("timeout", disableTimeout);
     if (disableTimeout < 500) {
         disableTimeout = 500;
@@ -103,6 +118,10 @@ void HandRecognition::reload() {
 auto HandRecognition::enableTimeout(HandRecognition* self) -> bool {
     gint64 now = g_get_monotonic_time() / 1000;
     gint64 lastPenActionTime = now - self->lastPenAction;
+    if (self->penDown && lastPenActionTime < 10000) {
+        // Writing, even if the pen does not move. After ten seconds, we must have missed that it was lifted.
+        return true;
+    }
     if (lastPenActionTime < 20) {
         // Pen action within the last 20ms, so simple restart timeout
         return true;
@@ -118,7 +137,7 @@ auto HandRecognition::enableTimeout(HandRecognition* self) -> bool {
         return false;
     }
 
-    auto nextTime = static_cast<guint>(now - self->lastPenAction + self->disableTimeout);
+    auto nextTime = static_cast<guint>(std::max<gint64>(20, self->disableTimeout - lastPenActionTime));
 
     self->timer.consume();
     self->timer = g_timeout_add(strict_cast<guint>(nextTime), xoj::util::wrap_v<enableTimeout>, self);
@@ -146,8 +165,12 @@ void HandRecognition::penEvent() {
  * Enable touchscreen
  */
 void HandRecognition::enableTouch() {
+    g_debug("Fingers on");
     if (inputContext) {
         inputContext->unblockDevice(InputContext::DeviceType::TOUCHSCREEN);
+        if (auto* view = inputContext->getView(); view && view->getControl()->getWindow()) {
+            view->getControl()->getWindow()->setGtkTouchscreenScrollingForDeviceMapping();
+        }
     }
     if (touchImpl && enabled) {
         touchImpl->enableTouch();
@@ -158,8 +181,13 @@ void HandRecognition::enableTouch() {
  * Disable touchscreen
  */
 void HandRecognition::disableTouch() {
+    g_debug("Fingers off");
     if (inputContext) {
         inputContext->blockDevice(InputContext::DeviceType::TOUCHSCREEN);
+        // GTK scrolls with one finger by itself, before we see the event: the palm would still move the page
+        if (auto* view = inputContext->getView(); view && view->getControl()->getWindow()) {
+            view->getControl()->getWindow()->setGtkTouchscreenScrollingEnabled(false);
+        }
     }
     if (touchImpl) {
         touchImpl->disableTouch();
@@ -169,11 +197,16 @@ void HandRecognition::disableTouch() {
 /**
  * An event from a device occurred
  */
-void HandRecognition::event(InputDeviceClass device) {
+void HandRecognition::event(const InputEvent& event) {
     if (!enabled) {
         return;
     }
-    if (device == INPUT_DEVICE_PEN || device == INPUT_DEVICE_ERASER) {
+    if (event.deviceClass == INPUT_DEVICE_PEN || event.deviceClass == INPUT_DEVICE_ERASER) {
+        if (event.type == BUTTON_PRESS_EVENT && event.button == 1) {
+            penDown = true;
+        } else if (event.type == BUTTON_RELEASE_EVENT || event.type == PROXIMITY_OUT_EVENT || event.type == GRAB_BROKEN_EVENT) {
+            penDown = false;
+        }
         penEvent();
     }
 }
